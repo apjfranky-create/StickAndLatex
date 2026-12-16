@@ -1,0 +1,10 @@
+% pdflatex equation.tex && pdftocairo -png -singlefile -r 300 equation.pdf equation
+\documentclass[12pt]{article}
+\begin{document}
+\setbox0=\hbox{\(\displaystyle x=\frac{-b\pm\sqrt{b^2-4ac}}{2a}\)}
+\pdfpagewidth=\dimexpr\wd0+4pt\relax
+\pdfpageheight=\dimexpr\ht0+\dp0+4pt\relax
+\hoffset=\dimexpr-1in+2pt\relax
+\voffset=\dimexpr-1in+2pt\relax
+\shipout\box0
+\end{document}

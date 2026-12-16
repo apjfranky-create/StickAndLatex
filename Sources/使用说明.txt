@@ -1,0 +1,29 @@
+FormulaSnip    截图转 LaTeX
+
+先在 Obsidian 打开笔记，把光标放到要插入公式的位置。
+
+⌃⌘M     独立公式
+Control + Command + M，在原文中框选一个公式。松开鼠标后等待“已复制”提示，在笔记空行按 ⌘V。
+
+⌃⇧⌘M    行内公式
+Control + Shift + Command + M，框选后可直接粘贴在句子里。
+
+按 Esc 取消截图。原有的 Snipaste 截图快捷键仍然可用。
+
+菜单栏的 ∑
+• “识别剪贴板图片”可把已复制的图片转成独立公式。也可先用 Mac 自带的 ⌃⇧⌘4 框选到剪贴板，再点击此项。
+• “重新复制上次公式”可改为行内、独立或纯 LaTeX 格式，无需重新截图。上次结果仅保留在内存中，退出后清除。
+• “复制后切换到 Obsidian”仅在 Obsidian 已打开时切换到该应用，不会替你写入笔记。取消勾选即可留在原窗口。
+• “登录时启动”让快捷键在下次登录后可用。如果退出了工具，可从用户主目录的“应用程序”中重新打开 FormulaSnip。
+
+识别建议
+请一次只框一个公式，留少量空白，避开正文、边框和右侧的公式编号。小字先放大，复杂公式请核对上下标、希腊字母和分母。若只看到源码，请在 Obsidian 使用实时预览或阅读视图，并把光标移出公式。已有美元符号的地方请粘贴纯 LaTeX 源码。
+
+本机运行
+FormulaSnip 使用 /Applications/Snipaste.app 进行截图，需保留 Snipaste。请勿改动其安装位置。临时图片位于系统临时目录，读取后删除。Snipaste 自身的历史记录按其原有设置保留。识别使用本机模型，无账号或在线接口。
+
+Pix2Text MFR 1.5    https://huggingface.co/breezedeus/pix2text-mfr-1.5
+ONNX Runtime 1.32.0    https://github.com/microsoft/onnxruntime
+Obsidian 数学语法    https://obsidian.md/help/advanced-syntax
+
+卸载时，先在 ∑ 菜单取消“登录时启动”，再退出并移除 ~/Applications/FormulaSnip.app 即可。无需更改 Obsidian 或 Snipaste。

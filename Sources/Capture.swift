@@ -168,6 +168,7 @@ final class CaptureView: NSView {
   private var elements = [CGRect]()
   private var candidates = [CGRect]()
   private var level = 0
+  private var chosenRegion: CGRect?
   private var windowOnly = false
   private var lastScroll = -1.0
   private var press: CGPoint?
@@ -178,15 +179,29 @@ final class CaptureView: NSView {
     return windowOnly ? candidates.last : candidates[level]
   }
   var badge: CaptureBadge {
-    let region = selection.valid ? selection.rect : previewRect
+    let region =
+      draft?.tool == .crop && draft?.valid == true
+      ? draft?.rect : (selection.valid ? selection.rect : previewRect)
     let resolution =
       image.map { CGSize(width: $0.width, height: $0.height) }
       ?? CGSize(width: bounds.width * scale, height: bounds.height * scale)
     return CaptureBadge(
       region: region, pixels: region.map { selection.crop($0, pixels: resolution).size },
-      safe: safe, toolbar: toolbar.isHidden ? nil : toolbar.frame)
+      safe: safe, toolbar: controlsFrame)
   }
-  private let toolbar = NSVisualEffectView()
+  private let toolbar = ControlStrip()
+  private let palette = ControlStrip()
+  private var tool: MarkupTool?
+  private var styles: [MarkupTool: MarkupStyle] = [.highlight: MarkupStyle(colorIndex: 1)]
+  private var history = EditHistory()
+  private var draft: Mark?
+  private var remaining: [Mark]?
+  private var editor: InlineText?
+  private var textFrame: CGRect?
+  private var controlsFrame: CGRect? {
+    if toolbar.isHidden { return nil }
+    return palette.isHidden ? toolbar.frame : toolbar.frame.union(palette.frame)
+  }
   private var selection: Selection
   private var dragging = false
   private var done: ((CaptureAction, Snip?) -> Void)?
@@ -222,44 +237,11 @@ final class CaptureView: NSView {
   required init?(coder: NSCoder) { fatalError() }
 
   private func buildToolbar(_ format: Output) {
-    toolbar.material = .popover
-    toolbar.blendingMode = .withinWindow
-    toolbar.state = .active
-    toolbar.wantsLayer = true
-    toolbar.layer?.cornerRadius = 13
-    toolbar.layer?.masksToBounds = true
-    toolbar.layer?.borderWidth = 0.5
-    toolbar.layer?.borderColor = NSColor.separatorColor.cgColor
-    let stack = NSStackView()
-    stack.orientation = .horizontal
-    stack.spacing = 4
-    stack.alignment = .centerY
-    func button(_ action: CaptureAction, _ icon: String, _ label: String, _ shortcut: String) {
-      let b = CaptureButton(action, symbol: icon, label: label, shortcut: shortcut)
-      b.target = self
-      b.action = #selector(choose)
-      stack.addArrangedSubview(b)
-    }
-    button(.latex, "sparkle.magnifyingglass", "Copy " + format.name, "L")
-    let line = NSBox()
-    line.boxType = .separator
-    line.widthAnchor.constraint(equalToConstant: 1).isActive = true
-    line.heightAnchor.constraint(equalToConstant: 21).isActive = true
-    stack.addArrangedSubview(line)
-    button(.cancel, "xmark", "Cancel", "Esc")
-    button(.pin, "pin.fill", "Pin to Screen", "P")
-    button(.save, "square.and.arrow.down", "Save as PNG", "⌘S")
-    button(.copy, "doc.on.doc", "Copy Image", "⌘C")
-    toolbar.addSubview(stack)
-    let size = stack.fittingSize
-    stack.frame = CGRect(x: 6, y: 6, width: ceil(size.width), height: ceil(size.height))
-    toolbar.frame.size = CGSize(width: stack.frame.width + 12, height: stack.frame.height + 12)
-    toolbar.isHidden = true
+    toolbar.build(format)
+    toolbar.invoke = { [weak self] id in self?.choose(id) }
+    palette.invoke = { [weak self] id in self?.chooseStyle(id) }
     addSubview(toolbar)
-  }
-
-  @objc private func choose(_ sender: NSButton) {
-    if let action = CaptureAction(rawValue: sender.tag) { finish(action) }
+    addSubview(palette)
   }
 
   func setEdges(_ edges: PanelEdges) {
@@ -282,18 +264,29 @@ final class CaptureView: NSView {
     guard let pointer else { return }
     let previous = previewRect
     candidates = targets.regions(at: pointer, elements: elements)
-    level = 0
+    if let chosenRegion, let index = candidates.firstIndex(of: chosenRegion) {
+      level = index
+    } else {
+      chosenRegion = nil
+      level = 0
+    }
     if previewRect != previous { needsDisplay = true }
   }
 
   func hover(at point: CGPoint) {
     guard done != nil, press == nil, !selection.valid, pending == nil else { return }
     if let pointer, hypot(point.x - pointer.x, point.y - pointer.y) < 1 { return }
+    let target = targets.window(at: point)
+    if let pointer, targets.window(at: pointer) == target {
+      elements.removeAll { !$0.contains(point) }
+    } else {
+      elements = []
+      chosenRegion = nil
+    }
     pointer = point
     elementTask?.cancel()
-    elements = []
     updateCandidates()
-    guard useElements, let target = targets.window(at: point) else { return }
+    guard useElements, let target else { return }
     let frame = screenFrame
     let top = desktopTop
     elementTask = Task { @MainActor [weak self] in
@@ -314,6 +307,7 @@ final class CaptureView: NSView {
     if windowOnly { level = candidates.count - 1 }
     windowOnly = false
     level = max(0, min(level + step, candidates.count - 1))
+    chosenRegion = level == 0 ? nil : candidates[level]
     needsDisplay = true
   }
 
@@ -328,6 +322,7 @@ final class CaptureView: NSView {
 
   func finish(_ action: CaptureAction) {
     guard let callback = done else { return }
+    endText(commit: action != .cancel)
     if action == .cancel {
       elementTask?.cancel()
       done = nil
@@ -345,20 +340,38 @@ final class CaptureView: NSView {
       return
     }
     done = nil
-    let crop = selection.crop(pixels: CGSize(width: image.width, height: image.height))
+    let result = history.render(image, selection: selection, forFormula: action == .latex)
     let frame = selection.rect.offsetBy(dx: screenFrame.minX, dy: screenFrame.minY)
-    callback(action, image.cropping(to: crop).map { Snip(image: $0, frame: frame) })
+    callback(action, result.map { Snip(image: $0, frame: frame) })
   }
 
   override func keyDown(with event: NSEvent) {
+    if editor != nil { return }
+    if event.keyCode == 53 {
+      finish(.cancel)
+      return
+    }
+    guard draft == nil, remaining == nil, press == nil else { return }
+    if event.modifierFlags.contains(.command) && event.keyCode == 6 {
+      step(redo: event.modifierFlags.contains(.shift))
+      return
+    }
+    if selection.valid, !event.modifierFlags.contains(.command),
+      let key = event.charactersIgnoringModifiers?.uppercased(), !key.isEmpty,
+      let item = MarkupTool.allCases.first(where: { $0.info.key == key })
+    {
+      choose(item.rawValue)
+      return
+    }
     switch event.keyCode {
-    case 53: finish(.cancel)
     case 48 where !selection.valid:
       if !event.isARepeat {
         windowOnly.toggle()
+        chosenRegion = nil
         level = 0
         needsDisplay = true
       }
+    case 123...126 where selection.valid: nudge(event)
     case 126: changeLevel(1)
     case 125: changeLevel(-1)
     case 36, 76, 8: finish(.copy)
@@ -368,8 +381,16 @@ final class CaptureView: NSView {
     default: super.keyDown(with: event)
     }
   }
+
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
-    if event.modifierFlags.contains(.command), [8, 1].contains(event.keyCode) {
+    if let editor {
+      if event.modifierFlags.contains(.command), event.keyCode == 1 {
+        finish(.save)
+        return true
+      }
+      return editor.performKeyEquivalent(with: event)
+    }
+    if event.modifierFlags.contains(.command), [8, 1, 6].contains(event.keyCode) {
       keyDown(with: event)
       return true
     }
@@ -381,8 +402,21 @@ final class CaptureView: NSView {
       finish(.cancel)
       return
     }
+    if editor != nil {
+      endText(commit: false)
+      return
+    }
+    if tool != nil {
+      tool = nil
+      draft = nil
+      remaining = nil
+      updateControls()
+      return
+    }
     selection = Selection(size: bounds.size)
+    history = EditHistory()
     toolbar.isHidden = true
+    palette.isHidden = true
     press = nil
     dragging = false
     if requestFrame != nil {
@@ -400,7 +434,17 @@ final class CaptureView: NSView {
 
   override func mouseDown(with event: NSEvent) {
     guard pending == nil else { return }
+    endText(commit: true)
     let p = point(event)
+    if selection.valid, let tool, selection.handle(at: p) == nil {
+      if selection.rect.contains(p) {
+        beginMark(tool, at: p)
+      } else {
+        self.tool = nil
+        updateControls()
+      }
+      return
+    }
     if event.clickCount == 2, selection.rect.contains(p) {
       finish(.copy)
       return
@@ -415,6 +459,10 @@ final class CaptureView: NSView {
   }
 
   override func mouseDragged(with event: NSEvent) {
+    if draft != nil || remaining != nil {
+      extendMark(point(event))
+      return
+    }
     guard let start = press else { return }
     let p = point(event)
     if !dragging {
@@ -423,6 +471,7 @@ final class CaptureView: NSView {
       // therefore starts a free crop rather than moving the whole window.
       dragging = true
       toolbar.isHidden = true
+      palette.isHidden = true
       selection.begin(start)
     }
     selection.update(p)
@@ -430,6 +479,10 @@ final class CaptureView: NSView {
   }
 
   override func mouseUp(with event: NSEvent) {
+    if draft != nil || remaining != nil {
+      endMark(point(event))
+      return
+    }
     guard let start = press else { return }
     mouseDragged(with: event)
     if !dragging {
@@ -441,9 +494,14 @@ final class CaptureView: NSView {
     }
     press = nil
     dragging = false
-    toolbar.isHidden = !selection.valid
+    if !selection.valid && !history.current.crop.isEmpty {
+      selection.set(history.current.crop)
+    }
     if selection.valid {
-      toolbar.frame = selection.toolbar(toolbar.frame.size, within: safe)
+      if selection.rect != history.current.crop {
+        history.commit(selection.rect, marks: history.current.marks)
+      }
+      updateControls()
     } else {
       if requestFrame != nil {
         image = nil
@@ -460,7 +518,8 @@ final class CaptureView: NSView {
   override func resetCursorRects() {
     addCursorRect(bounds, cursor: .captureCrosshair)
     if selection.valid {
-      addCursorRect(selection.rect, cursor: .openHand)
+      addCursorRect(
+        selection.rect, cursor: tool == nil ? .openHand : tool == .text ? .iBeam : .crosshair)
       for grip in Selection.Grip.allCases {
         let p = grip.point(in: selection.rect)
         let cursor: NSCursor =
@@ -468,6 +527,7 @@ final class CaptureView: NSView {
         addCursorRect(CGRect(x: p.x - 7, y: p.y - 7, width: 14, height: 14), cursor: cursor)
       }
       if !toolbar.isHidden { addCursorRect(toolbar.frame, cursor: .arrow) }
+      if !palette.isHidden { addCursorRect(palette.frame, cursor: .arrow) }
     }
   }
 
@@ -503,6 +563,23 @@ final class CaptureView: NSView {
     shade.appendRect(rect)
     NSColor.black.withAlphaComponent(0.09).setFill()
     shade.fill()
+    NSGraphicsContext.saveGraphicsState()
+    rect.clip()
+    for mark in remaining ?? history.current.marks { mark.draw() }
+    if let draft, draft.valid {
+      if draft.tool == .crop {
+        let mask = NSBezierPath(rect: rect)
+        mask.windingRule = .evenOdd
+        mask.appendRect(draft.rect)
+        NSColor.black.withAlphaComponent(0.22).setFill()
+        mask.fill()
+        NSColor.systemBlue.setStroke()
+        NSBezierPath(rect: draft.rect).stroke()
+      } else {
+        draft.draw()
+      }
+    }
+    NSGraphicsContext.restoreGraphicsState()
     let outline = NSBezierPath(rect: rect)
     NSColor.systemBlue.setStroke()
     outline.lineWidth = 1.5
@@ -518,5 +595,180 @@ final class CaptureView: NSView {
         dot.stroke()
       }
     }
+  }
+}
+
+extension CaptureView {
+  private func choose(_ id: Int) {
+    if let action = CaptureAction(rawValue: id) {
+      finish(action)
+      return
+    }
+    endText(commit: true)
+    if let next = MarkupTool(rawValue: id) {
+      tool = tool == next ? nil : next
+      updateControls()
+    } else {
+      step(redo: id == ControlStrip.redoTag)
+    }
+  }
+
+  private func chooseStyle(_ id: Int) {
+    guard let tool else { return }
+    var style = styles[tool] ?? MarkupStyle()
+    if id == ControlStrip.coverTag {
+      style.solid = true
+    } else if id >= ControlStrip.sizeTag {
+      style.sizeIndex = id - ControlStrip.sizeTag
+      style.solid = false
+    } else {
+      style.colorIndex = id - ControlStrip.colorTag
+    }
+    styles[tool] = style
+    if let editor {
+      editor.font = style.font
+      editor.textColor = style.color
+      editor.insertionPointColor = style.color
+      window?.makeFirstResponder(editor)
+    }
+    updateControls()
+  }
+
+  private func updateControls() {
+    toolbar.isHidden = !selection.valid
+    toolbar.update(tool, history: history)
+    toolbar.frame = selection.toolbar(toolbar.frame.size, within: safe)
+    palette.isHidden = true
+    if let tool, tool.hasStyle, selection.valid {
+      palette.configurePalette(tool, style: styles[tool] ?? MarkupStyle())
+      palette.isHidden = false
+      let total = CGSize(
+        width: toolbar.frame.width, height: toolbar.frame.height + 4 + palette.frame.height)
+      let group = selection.toolbar(total, within: safe)
+      let above = group.minY >= selection.rect.maxY
+      let barY = above ? group.minY : group.maxY - toolbar.frame.height
+      toolbar.setFrameOrigin(CGPoint(x: group.minX, y: barY))
+      let offset = CGFloat(tool.rawValue - MarkupTool.crop.rawValue) * 29 + 18
+      let x = min(
+        group.maxX - palette.frame.width,
+        max(group.minX, group.minX + offset - palette.frame.width / 2))
+      let y = above ? group.maxY - palette.frame.height : group.minY
+      palette.setFrameOrigin(CGPoint(x: x.rounded(), y: y))
+    }
+    window?.invalidateCursorRects(for: self)
+    needsDisplay = true
+  }
+
+  private func step(redo: Bool) {
+    guard selection.valid else { return }
+    history.step(redo: redo)
+    selection.set(history.current.crop)
+    updateControls()
+  }
+
+  private func nudge(_ event: NSEvent) {
+    let amount = image.map { bounds.width / CGFloat($0.width) } ?? 1 / scale
+    let dx = event.keyCode == 123 ? -amount : event.keyCode == 124 ? amount : 0
+    let dy = event.keyCode == 125 ? -amount : event.keyCode == 126 ? amount : 0
+    var rect = selection.rect
+    if event.modifierFlags.contains(.shift) {
+      rect.size.width += dx
+      rect.size.height += dy
+    } else {
+      rect = rect.offsetBy(dx: dx, dy: dy)
+    }
+    guard bounds.contains(rect), rect.width >= 3, rect.height >= 3 else { return }
+    selection.set(rect)
+    history.commit(rect, marks: history.current.marks)
+    updateControls()
+  }
+
+  private func beginMark(_ tool: MarkupTool, at point: CGPoint) {
+    let style = styles[tool] ?? MarkupStyle()
+    switch tool {
+    case .text: beginText(at: point, style: style)
+    case .eraser:
+      remaining = history.current.marks
+      extendMark(point)
+    default:
+      draft = Mark(tool, style, at: point)
+      needsDisplay = true
+    }
+  }
+
+  private func extendMark(_ p: CGPoint) {
+    let rect = selection.rect
+    let point = CGPoint(
+      x: min(rect.maxX, max(rect.minX, p.x)), y: min(rect.maxY, max(rect.minY, p.y)))
+    if let index = remaining?.lastIndex(where: { $0.hits(point) }) {
+      remaining?.remove(at: index)
+    }
+    draft?.extend(to: point)
+    if let image, draft?.tool == .mosaic { draft?.pixelate(image, selection: selection) }
+    needsDisplay = true
+  }
+
+  private func endMark(_ point: CGPoint) {
+    if let remaining {
+      if remaining.count != history.current.marks.count {
+        history.commit(selection.rect, marks: remaining)
+      }
+      self.remaining = nil
+    } else {
+      extendMark(point)
+      if let draft, draft.valid {
+        if draft.tool == .crop {
+          if draft.rect.width >= 3 && draft.rect.height >= 3 {
+            selection.set(draft.rect)
+            history.commit(selection.rect, marks: history.current.marks)
+            tool = nil
+          }
+        } else {
+          history.commit(selection.rect, marks: history.current.marks + [draft])
+        }
+      }
+      draft = nil
+    }
+    updateControls()
+  }
+
+  private func beginText(at point: CGPoint, style: MarkupStyle) {
+    let crop = selection.rect
+    let x = max(crop.minX, min(point.x, crop.maxX - 64))
+    let y = min(crop.maxY, max(point.y, crop.minY + style.font.pointSize * 1.4))
+    let frame = CGRect(x: x, y: crop.minY, width: crop.maxX - x, height: y - crop.minY)
+    textFrame = frame
+    let field = InlineText(frame: frame)
+    field.textContainerInset = .zero
+    field.textContainer?.lineFragmentPadding = 0
+    field.isRichText = false
+    field.allowsUndo = true
+    field.drawsBackground = false
+    field.font = style.font
+    field.textColor = style.color
+    field.insertionPointColor = style.color
+    field.isVerticallyResizable = false
+    field.isHorizontallyResizable = false
+    field.setAccessibilityLabel("Annotation text")
+    field.complete = { [weak self] commit in self?.endText(commit: commit) }
+    addSubview(field, positioned: .below, relativeTo: toolbar)
+    editor = field
+    window?.makeFirstResponder(field)
+  }
+
+  private func endText(commit: Bool) {
+    guard let editor, let frame = textFrame else { return }
+    self.editor = nil
+    textFrame = nil
+    editor.complete = nil
+    window?.makeFirstResponder(self)
+    editor.removeFromSuperview()
+    if commit {
+      var mark = Mark(.text, styles[.text] ?? MarkupStyle(), at: frame.origin)
+      mark.end = CGPoint(x: frame.maxX, y: frame.maxY)
+      mark.text = editor.string
+      if mark.valid { history.commit(selection.rect, marks: history.current.marks + [mark]) }
+    }
+    updateControls()
   }
 }

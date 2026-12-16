@@ -46,6 +46,7 @@ struct PanelEdges {
 
   private var vertical: [Line] = []
   private var horizontal: [Line] = []
+  private var blocks: [CGRect] = []
 
   init(image: CGImage, size: CGSize) {
     let w = Int(size.width)
@@ -57,7 +58,7 @@ struct PanelEdges {
       let pixels = context.data?.assumingMemoryBound(to: UInt8.self)
     else { return }
     defer { withExtendedLifetime(context) {} }
-    context.interpolationQuality = .none
+    context.interpolationQuality = .medium
     context.translateBy(x: 0, y: size.height)
     context.scaleBy(x: 1, y: -1)
     context.draw(image, in: CGRect(origin: .zero, size: size))
@@ -68,11 +69,11 @@ struct PanelEdges {
         var end = -1
         for j in 0...length {
           let k = i * across + j * along
-          if j < length && abs(Int(pixels[k]) - Int(pixels[k - across])) >= 7 {
+          if j < length && abs(Int(pixels[k]) - Int(pixels[k - across])) >= 5 {
             if start < 0 { start = j }
             end = j + 1
           } else if start >= 0 && (j == length || j - end >= 2) {
-            if end - start >= 42 {
+            if end - start >= 24 {
               lines.append(Line(value: CGFloat(i), start: CGFloat(start), end: CGFloat(end)))
             }
             start = -1
@@ -83,6 +84,63 @@ struct PanelEdges {
     }
     vertical = scan(count: w, length: h, across: 1, along: w)
     horizontal = scan(count: h, length: w, across: w, along: 1)
+    blocks = Self.contentBlocks(pixels, width: w, height: h)
+  }
+
+  // Group nearby contrasts on a four-point grid once per screen. This finds
+  // isolated equations and figures without attempting OCR on every mouse move.
+  private static func contentBlocks(_ pixels: UnsafePointer<UInt8>, width: Int, height: Int)
+    -> [CGRect]
+  {
+    let columns = (width + 3) / 4
+    let rows = (height + 3) / 4
+    var occupied = [Bool](repeating: false, count: rows * columns)
+    for y in 1..<height {
+      for x in 1..<width {
+        let i = y * width + x
+        let value = Int(pixels[i])
+        if abs(value - Int(pixels[i - 1])) >= 28 || abs(value - Int(pixels[i - width])) >= 28 {
+          occupied[(y / 4) * columns + x / 4] = true
+        }
+      }
+    }
+    var result = [CGRect]()
+    var work = [Int]()
+    for seed in occupied.indices where occupied[seed] {
+      var left = seed % columns
+      var right = left
+      var bottom = seed / columns
+      var top = bottom
+      var count = 0
+      work.append(seed)
+      occupied[seed] = false
+      while let cell = work.popLast() {
+        let x = cell % columns
+        let y = cell / columns
+        left = min(left, x)
+        right = max(right, x)
+        bottom = min(bottom, y)
+        top = max(top, y)
+        count += 1
+        // Leave more room between adjacent symbols than between lines.
+        for row in max(y - 3, 0)...min(y + 3, rows - 1) {
+          for col in max(x - 4, 0)...min(x + 4, columns - 1) {
+            let neighbor = row * columns + col
+            if occupied[neighbor] {
+              occupied[neighbor] = false
+              work.append(neighbor)
+            }
+          }
+        }
+      }
+      let w = (right - left + 1) * 4
+      let h = (top - bottom + 1) * 4
+      guard count >= 24, w >= 56, h >= 16, w >= h, h <= 320,
+        count * 16 >= w * h / 12
+      else { continue }
+      result.append(CGRect(x: left * 4, y: bottom * 4, width: w, height: h).insetBy(dx: -8, dy: -8))
+    }
+    return result.sorted { $0.width * $0.height < $1.width * $1.height }
   }
 
   /// Use only dividers spanning most of the containing pane. Short line
@@ -108,25 +166,48 @@ struct PanelEdges {
       results.append(region)
       current = region
     }
-    // A card can have its own border without splitting the whole window.
+    // Search outward from the pointer for matching sides. A rule through
+    // the middle of a card should not hide its outer border or its parent.
     let xs = vertical.filter {
-      $0.value > current.minX && $0.value < current.maxX && $0.start <= point.y && $0.end >= point.y
+      $0.value > current.minX && $0.value < current.maxX && $0.start <= point.y + 9
+        && $0.end >= point.y - 9
     }
     let ys = horizontal.filter {
-      $0.value > current.minY && $0.value < current.maxY && $0.start <= point.x && $0.end >= point.x
+      $0.value > current.minY && $0.value < current.maxY && $0.start <= point.x + 9
+        && $0.end >= point.x - 9
     }
-    if let left = xs.last(where: { $0.value <= point.x }),
-      let right = xs.first(where: { $0.value > point.x }),
-      let bottom = ys.last(where: { $0.value <= point.y }),
-      let top = ys.first(where: { $0.value > point.y }),
-      right.value - left.value >= 56, top.value - bottom.value >= 42,
-      [left, right].allSatisfy({ $0.covers(bottom.value, top.value, fraction: 0.8) }),
-      [bottom, top].allSatisfy({ $0.covers(left.value, right.value, fraction: 0.8) })
+    let lefts = xs.reversed().lazy.filter { $0.value <= point.x }.prefix(8)
+    let rights = xs.lazy.filter { $0.value > point.x }.prefix(8)
+    var cards = [CGRect]()
+    for left in lefts {
+      for right in rights {
+        let width = right.value - left.value
+        guard width >= 48, abs(left.start - right.start) <= 14, abs(left.end - right.end) <= 14
+        else { continue }
+        let spanning = ys.filter { $0.covers(left.value, right.value, fraction: 0.72) }
+        guard
+          let bottom = spanning.first(where: {
+            $0.value <= point.y && abs($0.value - left.start) <= 12
+          }),
+          let top = spanning.last(where: { $0.value > point.y && abs($0.value - left.end) <= 12 }),
+          top.value - bottom.value >= 32,
+          [left, right].allSatisfy({ $0.covers(bottom.value, top.value, fraction: 0.65) })
+        else { continue }
+        cards.append(
+          CGRect(x: left.value, y: bottom.value, width: width, height: top.value - bottom.value))
+      }
+    }
+    for card in cards.sorted(by: { $0.width * $0.height > $1.width * $1.height })
+    where current.contains(card)
+      && (current.width - card.width > 6 || current.height - card.height > 6)
     {
-      results.append(
-        CGRect(
-          x: left.value, y: bottom.value, width: right.value - left.value,
-          height: top.value - bottom.value))
+      results.append(card)
+      current = card
+    }
+    if let block = blocks.first(where: {
+      $0.contains(point) && current.insetBy(dx: 4, dy: 4).contains($0)
+    }) {
+      results.append(block)
     }
     return results.reversed()
   }

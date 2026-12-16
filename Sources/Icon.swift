@@ -22,6 +22,9 @@ for s in [16, 32, 128, 256, 512] {
       NSColor(srgbRed: 0.01, green: 0.36, blue: 0.91, alpha: 1),
       NSColor(srgbRed: 0.015, green: 0.64, blue: 0.98, alpha: 1),
     ])!.draw(in: bg, angle: 112)
+    g.cgContext.translateBy(x: 512, y: 512)
+    g.cgContext.scaleBy(x: 0.88, y: 0.88)
+    g.cgContext.translateBy(x: -512, y: -512)
     let corners = NSBezierPath()
     for x in [-1.0, 1.0] {
       for y in [-1.0, 1.0] {

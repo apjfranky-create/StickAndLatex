@@ -1,5 +1,21 @@
 import AppKit
 
+extension Snip {
+  static func fromClipboard(_ board: NSPasteboard = .general, within frame: CGRect) -> Snip? {
+    guard let image = NSImage(pasteboard: board), image.size.width > 0, image.size.height > 0,
+      let pixels = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+    else { return nil }
+    let scale = min(1, frame.width * 0.8 / image.size.width, frame.height * 0.8 / image.size.height)
+    let width = max(1, (image.size.width * scale).rounded())
+    let height = max(1, (image.size.height * scale).rounded())
+    return Snip(
+      image: pixels,
+      frame: CGRect(
+        x: (frame.midX - width / 2).rounded(), y: (frame.midY - height / 2).rounded(),
+        width: width, height: height))
+  }
+}
+
 final class PinPanel: NSPanel {
   private let snip: Snip
   private let dismiss: (PinPanel) -> Void

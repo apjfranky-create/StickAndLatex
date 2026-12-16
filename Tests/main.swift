@@ -173,6 +173,8 @@ hover.keyDown(with: key(48))
 precondition(hover.previewRect == card)
 hover.keyDown(with: key(126))
 precondition(hover.previewRect == content)
+hover.hover(at: CGPoint(x: 287, y: 94))
+precondition(hover.previewRect == content)
 hover.keyDown(with: key(125))
 precondition(hover.previewRect == card)
 hover.mouseDown(with: event(.leftMouseDown, 285, 96))
@@ -225,7 +227,9 @@ for action in [CaptureAction.cancel, .copy, .pin, .save, .latex] {
   let toolbar = view.subviews.first { $0 is NSVisualEffectView }!
   let stack = toolbar.subviews.compactMap { $0 as? NSStackView }.first!
   let buttons = stack.arrangedSubviews.compactMap { $0 as? NSButton }
-  precondition(!toolbar.isHidden && safe.contains(toolbar.frame) && buttons.count == 5)
+  precondition(
+    !toolbar.isHidden && safe.contains(toolbar.frame)
+      && buttons.count == MarkupTool.allCases.count + 7)
   precondition(
     buttons.allSatisfy {
       $0.title.isEmpty && $0.image != nil && $0.imagePosition == .imageOnly && $0.toolTip == nil
@@ -285,3 +289,165 @@ do {
   fatalError("Empty data should be rejected")
 } catch is Problem {}
 print("PASS  toolbar buttons, cancellation, pin dismissal, PNG, offline OCR, invalid image")
+
+// White space separates a display equation from its containing window.
+let formulaTargets = SnapTargets(windows: [back], edges: PanelEdges(image: snapshot, size: size))
+let formulaRegions = formulaTargets.regions(at: CGPoint(x: 315, y: 205))
+precondition(
+  formulaRegions.count == 2 && formulaRegions[0].width >= 190 && formulaRegions[0].width < 260)
+precondition(formulaTargets.regions(at: CGPoint(x: 70, y: 210)) == [screen])
+
+let cards = NSImage(size: size)
+cards.lockFocus()
+NSColor.white.setFill()
+screen.fill()
+let outer = CGRect(x: 100, y: 60, width: 420, height: 210)
+let inner = CGRect(x: 140, y: 100, width: 220, height: 115)
+NSColor(white: 0.95, alpha: 1).setFill()
+NSBezierPath(roundedRect: outer, xRadius: 8, yRadius: 8).fill()
+NSColor(white: 0.90, alpha: 1).setFill()
+NSBezierPath(roundedRect: inner, xRadius: 7, yRadius: 7).fill()
+NSColor(white: 0.80, alpha: 1).setFill()
+CGRect(x: 140, y: 175, width: 220, height: 1).fill()
+cards.unlockFocus()
+let cardImage = cards.cgImage(forProposedRect: nil, context: nil, hints: nil)!
+let layered = SnapTargets(windows: [back], edges: PanelEdges(image: cardImage, size: size))
+let stack = layered.regions(at: CGPoint(x: 220, y: 160))
+precondition(stack == [inner, outer, screen])
+print("PASS  isolated equations, low-contrast nested cards, interior dividers")
+
+func click(_ view: CaptureView, _ id: Int) {
+  let bars = view.subviews.compactMap { $0 as? ControlStrip }.filter { !$0.isHidden }
+  let controls = bars.flatMap { $0.subviews.compactMap { $0 as? NSStackView } }
+    .flatMap { $0.arrangedSubviews.compactMap { $0 as? NSButton } }
+  guard let button = controls.first(where: { $0.tag == id && $0.isEnabled }) else {
+    fatalError("No enabled button for \(id)")
+  }
+  button.performClick(nil)
+}
+
+func stroke(_ view: CaptureView, _ from: CGPoint, _ to: CGPoint) {
+  view.mouseDown(with: event(.leftMouseDown, from.x, from.y))
+  view.mouseDragged(with: event(.leftMouseDragged, to.x, to.y))
+  view.mouseUp(with: event(.leftMouseUp, to.x, to.y))
+}
+
+func outputImage(_ image: CGImage, file: String) throws {
+  try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])!.write(
+    to: URL(fileURLWithPath: ".build/\(file).png"))
+}
+func ink(_ snip: Snip, at point: CGPoint) -> NSColor {
+  let rep = NSBitmapImageRep(cgImage: snip.image)
+  let x = Int((point.x - snip.frame.minX) * CGFloat(snip.image.width) / snip.frame.width)
+  let y = Int((snip.frame.maxY - point.y) * CGFloat(snip.image.height) / snip.frame.height)
+  return rep.colorAt(x: x, y: y)!.usingColorSpace(.sRGB)!
+}
+let editFrame = CGRect(x: 72, y: 94, width: 496, height: 192)
+for action in [CaptureAction.copy, .pin, .save, .latex] {
+  var out: Snip?
+  let v = CaptureView(frame: screen, safe: safe, image: snapshot, format: .raw) {
+    choice, result in
+    precondition(choice == action)
+    out = result
+  }
+  window.contentView = v
+  stroke(v, editFrame.origin, CGPoint(x: editFrame.maxX, y: editFrame.maxY))
+  click(v, MarkupTool.oval.rawValue)
+  stroke(v, CGPoint(x: 200, y: 227), CGPoint(x: 260, y: 165))
+  click(v, MarkupTool.arrow.rawValue)
+  stroke(v, CGPoint(x: 156, y: 142), CGPoint(x: 206, y: 173))
+  click(v, MarkupTool.text.rawValue)
+  v.mouseDown(with: event(.leftMouseDown, 100, 136))
+  let field = v.subviews.compactMap { $0 as? InlineText }.first!
+  field.insertText("Solution", replacementRange: NSRange(location: NSNotFound, length: 0))
+  field.insertNewline(nil)
+  precondition(!v.subviews.contains(field))
+  click(v, MarkupTool.pen.rawValue)
+  click(v, ControlStrip.colorTag + 3)
+  stroke(v, CGPoint(x: 313, y: 158), CGPoint(x: 361, y: 158))
+  click(v, MarkupTool.eraser.rawValue)
+  stroke(v, CGPoint(x: 354, y: 157), CGPoint(x: 360, y: 157))
+  click(v, ControlStrip.undoTag)
+  click(v, ControlStrip.redoTag)
+  click(v, ControlStrip.undoTag)
+  click(v, MarkupTool.crop.rawValue)
+  stroke(v, CGPoint(x: 84, y: 104), CGPoint(x: 534, y: 268))
+  precondition(v.badge.text == "\(450 * snapshot.width / 640) × \(164 * snapshot.height / 340) px")
+  click(v, ControlStrip.undoTag)
+  click(v, ControlStrip.redoTag)
+  if action == .copy {
+    click(v, MarkupTool.pen.rawValue)
+    try preview(v, "annotated")
+  }
+  click(v, action.rawValue)
+  let snip = out!
+  precondition(snip.frame == CGRect(x: 84, y: 104, width: 450, height: 164))
+  let sample = ink(snip, at: CGPoint(x: 355, y: 158))
+  if action == .latex {
+    precondition(sample.redComponent > 0.9)
+    let latex = try Formula.recognize(snip.png!, model: model)
+    precondition(latex == #"x=\frac{-b\pm\sqrt{b^{2}-4ac}}{2a}"#)
+  } else {
+    precondition(sample.blueComponent > 0.8 && sample.redComponent < 0.2)
+    if action == .copy { try outputImage(snip.image, file: "markup-export") }
+  }
+}
+print("PASS  crop, text input, pen, arrow, ellipse, erase, undo, redo, copy, save, pin, clean OCR")
+
+for solid in [false, true] {
+  var result: Snip?
+  let v = CaptureView(frame: screen, safe: safe, image: snapshot, format: .raw) { _, snip in
+    result = snip
+  }
+  window.contentView = v
+  stroke(v, editFrame.origin, CGPoint(x: editFrame.maxX, y: editFrame.maxY))
+  click(v, MarkupTool.box.rawValue)
+  stroke(v, CGPoint(x: 200, y: 244), CGPoint(x: 439, y: 149))
+  click(v, MarkupTool.highlight.rawValue)
+  stroke(v, CGPoint(x: 222, y: 191), CGPoint(x: 249, y: 191))
+  click(v, MarkupTool.mosaic.rawValue)
+  if solid { click(v, ControlStrip.coverTag) }
+  stroke(v, CGPoint(x: 282, y: 232), CGPoint(x: 425, y: 164))
+  if !solid { try preview(v, "mosaic") }
+  v.finish(solid ? .latex : .copy)
+  let snip = result!
+  let values = (283..<424).map { ink(snip, at: CGPoint(x: $0, y: 209)).redComponent }
+  if solid {
+    precondition(values.allSatisfy { $0 < 0.01 })
+  } else {
+    precondition(Set(values).count <= 14 && Set(values).count > 1)
+    try outputImage(snip.image, file: "mosaic-export")
+  }
+}
+print("PASS  rectangle, highlighter, mosaic blocks, solid cover retained in OCR input")
+
+let clipboard = NSPasteboard.withUniqueName()
+precondition(Snip.fromClipboard(clipboard, within: safe) == nil)
+let payload = try Data(contentsOf: URL(fileURLWithPath: "Tests/equation.png"))
+precondition(clipboard.setData(payload, forType: .png))
+let beforePin = clipboard.changeCount
+let pinned = Snip.fromClipboard(clipboard, within: safe)!
+precondition(safe.contains(pinned.frame) && pinned.frame.width <= safe.width * 0.8 + 1)
+precondition(clipboard.changeCount == beforePin)
+clipboard.releaseGlobally()
+print("PASS  pin an existing clipboard image without replacing it")
+
+for dark in [false, true] {
+  let framed = NSImage(size: size)
+  framed.lockFocus()
+  NSColor.white.setFill()
+  screen.fill()
+  equation.draw(in: CGRect(x: 215, y: 169, width: 210, height: 60))
+  NSColor.black.setStroke()
+  let edge = NSBezierPath(rect: CGRect(x: 94, y: 90, width: 448, height: 204))
+  edge.lineWidth = 2
+  edge.stroke()
+  if dark {
+    NSColor.white.setFill()
+    screen.fill(using: .difference)
+  }
+  framed.unlockFocus()
+  let tex = try Formula.recognize(framed.tiffRepresentation!, model: model)
+  precondition(tex == #"x=\frac{-b\pm\sqrt{b^{2}-4ac}}{2a}"#)
+}
+print("PASS  OCR inside light and dark bordered cards")

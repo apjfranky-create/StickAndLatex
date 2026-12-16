@@ -1,12 +1,12 @@
 # StickAndLatex
 
-**FormulaSnip** is a macOS menu bar app for capturing windows, pinning reference images, and copying equations as LaTeX. Recognition runs locally on Apple silicon.
+**FormulaSnip** is a macOS menu bar app for capturing and annotating screenshots, pinning reference images, and copying equations as LaTeX. Recognition runs locally on Apple silicon.
 
-Press **⌃⌘M** to start a capture. A blue crosshair and a dark badge appear immediately. The outline follows the window, pane, or card under the pointer while the desktop stays live and undimmed. Click to select it or drag to draw a rectangle.
+Press **⌃⌘M** to start a capture. A blue crosshair and a dark badge appear immediately. The outline first finds the window under your pointer, then narrows to a panel, card, or isolated block of content when possible. The desktop stays live and undimmed. Click to select it or drag to draw a rectangle.
 
 The badge near the top-left corner shows the output size in pixels as you hover, drag, or resize. On a 2× Retina display, a 480 × 250 point selection produces a 960 × 500 pixel PNG. When there is no target, the badge reads **Drag to select**.
 
-![A blue crosshair and a size badge appear as FormulaSnip outlines the window under the pointer](docs/hover.png)
+![A blue crosshair and a size badge appear as FormulaSnip finds a single equation inside a window](docs/hover.png)
 
 ## Choose a region
 
@@ -17,30 +17,56 @@ The badge near the top-left corner shows the output size in pixels as you hover,
 | ↑ / ↓ or scroll | Expand to a parent region or narrow to a smaller one |
 | Click | Select the outlined region and show the toolbar |
 | Drag | Draw a new rectangle, move the selection, or resize it using a handle |
-| Right-click | Select again, or exit if there is no selection |
+| Arrow keys after selecting | Move the crop one pixel at a time. Hold Shift to resize |
+| Right-click | Leave the active tool, select again, or exit if there is no selection |
 | Esc | Cancel without changing the clipboard |
 
-Window detection uses the front-to-back order of visible windows. Long dividers and borders identify panes and cards. Low-contrast or irregular layouts can be hard to detect. Drag to crop manually or enable **Detect UI Controls** in the menu bar to include controls exposed by the app under the pointer.
+Window detection uses the front-to-back order of visible windows. The app looks for dividers, paired borders, and clusters of nearby edges. For example, an equation surrounded by whitespace can become a separate target. Use the scroll wheel to select a larger region. Small pointer movements inside that region keep your choice. Closely spaced equations, irregular layouts, and faint edges can confuse detection. Drag to crop manually or enable **Detect UI Controls** in the menu bar to include controls exposed by the app under the pointer.
 
 The screenshot contains the visible pixels within the outline. If another window covers part of the target, that overlap appears in the capture.
 
-## Use the toolbar
+## Annotate a screenshot
 
-![The selected window with an icon-only toolbar for LaTeX, cancel, pin, save, and copy](docs/selection.png)
+Press **Tab** before clicking to select the entire window shown above. The toolbar groups drawing tools on the left and output actions on the right.
 
-The five icons appear in this order, from left to right.
+![A selected window and the compact icon-only toolbar](docs/selection.png)
 
-| Icon | Shortcut | Action |
+Choose a tool and drag inside the selection. Click the active icon again or right-click to return to moving the crop. A second row offers colors and sizes where applicable.
+
+| Key | Tool | How to use it |
 | --- | --- | --- |
-| Magnifier on a blue button | L | Recognize the equation and copy LaTeX |
-| Cross | Esc | Cancel |
-| Angled pin | P | Keep an image above other windows |
-| Arrow into a tray | ⌘S | Save a PNG |
-| Overlapping sheets | ⌘C or Return | Copy the image at screen resolution |
+| R | Crop | Drag a smaller rectangle inside the existing crop |
+| B / O | Rectangle / ellipse | Drag from one corner to the opposite corner |
+| A | Arrow | Drag toward the target |
+| D / H | Pen / highlighter | Draw a line or mark a passage |
+| M | Mosaic | Drag over an area. The three dots set the block size. The solid rectangle covers the area in black |
+| T | Text | Click to type or paste text. Return confirms, Shift–Return adds a line, and Esc discards the draft |
+| E | Eraser | Click or drag over a mark to remove the whole annotation |
+| ⌘Z / ⇧⌘Z | Undo / redo | Step through up to 100 edits and crop changes |
 
-Use **⌘V** to paste in any compatible app. The result stays on the system clipboard until replaced. Double-click a selection to copy it. Drag a pin to move it, double-click to close it, or right-click to copy or save it.
+![A circled variable, an arrow, a text annotation, and a blue underline with the pen palette open](docs/markup.png)
+
+Mosaic leaves a coarse version of the pixels visible. Choose the solid black rectangle to completely cover the selected area. Check the edges of the cover before sharing.
+
+![Mosaic obscuring part of a formula, with a separate black cover option](docs/mosaic.png)
+
+## Finish a capture
+
+| Shortcut | Action |
+| --- | --- |
+| L | Use the blue magnifier to copy the equation as LaTeX |
+| Esc | Cancel without saving |
+| P | Pin the edited image above other windows |
+| ⌘S | Save the edited image as a PNG |
+| ⌘C or Return | Copy the edited image at screen resolution |
+
+The exported image contains the crop and its annotations. The toolbar, outline, and size badge stay out of the image. You can also double-click to copy when no tool is active. While typing, **⌘C** and **⌘V** act on text.
+
+Use **⌘V** to paste in any compatible app. To float an image you already copied, choose **Pin Image from Clipboard** in the menu bar. This leaves the clipboard intact. Drag a pin to move it, double-click to close it, or right-click to copy or save it.
 
 ## Copy equations
+
+The blue magnifier reads the cropped source image. Pen strokes, shapes, and notes are omitted from the recognition input. Mosaic and black covers stay in place. The recognizer also checks for a closed border around the formula and trims it when there is a clear inner margin.
 
 **LaTeX Format** defaults to plain source, such as `x=\frac{-b\pm\sqrt{b^{2}-4ac}}{2a}`. Choose **Inline Math** or **Display Math** to add Markdown math delimiters. Press **⌃⇧⌘M** for a single inline capture. **Copy Last Formula As** reformats the last result without running recognition again.
 
@@ -74,4 +100,4 @@ Without a configured identity the build uses ad hoc signing. [Apple explains why
 
 ## Implementation
 
-Swift, AppKit, and ScreenCaptureKit handle selection and capture. A C++ bridge runs Pix2Text MFR 1.5 with ONNX Runtime. The window and region switch follows [Snipaste’s documented Tab shortcut](https://github.com/Snipaste/feedback/wiki/Key-Bindings). FormulaSnip runs independently of Snipaste and Obsidian. See [third-party credits and licenses](ThirdParty/README.md).
+Swift, AppKit, and ScreenCaptureKit handle selection and capture. A C++ bridge runs Pix2Text MFR 1.5 with ONNX Runtime. The window and region switch follows [Snipaste’s documented Tab shortcut](https://github.com/Snipaste/feedback/wiki/Key-Bindings). The editing workflow draws on [Snipaste’s annotation tools](https://www.snipaste.com/), [Flameshot’s selection controls](https://flameshot.org/docs/guide/key-bindings/), and [kImageAnnotator’s undoable editing model](https://github.com/ksnip/kImageAnnotator/blob/master/src/annotations/core/AnnotationArea.cpp). The editor is implemented natively in Swift and AppKit. FormulaSnip runs independently of these tools. See [third-party credits and licenses](ThirdParty/README.md).

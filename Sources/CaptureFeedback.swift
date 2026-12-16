@@ -32,10 +32,10 @@ struct CaptureBadge {
     label = NSAttributedString(
       string: text,
       attributes: [
-        .font: NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .semibold),
+        .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium),
         .foregroundColor: NSColor.white,
       ])
-    let size = CGSize(width: ceil(label.size().width) + 43, height: 28)
+    let size = CGSize(width: ceil(label.size().width) + 34, height: 24)
     let top = safe.maxY - size.height
     guard let region else {
       frame = CGRect(origin: CGPoint(x: safe.minX, y: top), size: size)
@@ -82,38 +82,38 @@ struct CaptureBadge {
     path.lineWidth = 0.75
     path.stroke()
 
-    let center = CGPoint(x: frame.minX + 16, y: frame.midY)
+    let center = CGPoint(x: frame.minX + 13, y: frame.midY)
     let corners = NSBezierPath.viewfinder(
-      CGRect(x: center.x - 6, y: center.y - 6, width: 12, height: 12), arm: 3)
+      CGRect(x: center.x - 5, y: center.y - 5, width: 10, height: 10), arm: 2.5)
     NSColor(srgbRed: 0.35, green: 0.82, blue: 1, alpha: 1).set()
-    corners.lineWidth = 1.8
+    corners.lineWidth = 1.5
     corners.stroke()
     NSBezierPath(ovalIn: CGRect(x: center.x - 2, y: center.y - 2, width: 4, height: 4)).fill()
-    label.draw(at: CGPoint(x: frame.minX + 32, y: (frame.midY - label.size().height / 2).rounded()))
+    label.draw(at: CGPoint(x: frame.minX + 25, y: (frame.midY - label.size().height / 2).rounded()))
   }
 }
 
 extension NSCursor {
   /// The open center keeps the exact pixel under the hotspot visible.
   static let captureCrosshair: NSCursor = {
-    let image = NSImage(size: CGSize(width: 30, height: 30), flipped: false) { _ in
+    let image = NSImage(size: CGSize(width: 24, height: 24), flipped: false) { _ in
       let path = NSBezierPath()
       for sign in [CGFloat(-1), 1] {
-        path.move(to: CGPoint(x: 15 + 4 * sign, y: 15))
-        path.line(to: CGPoint(x: 15 + 12 * sign, y: 15))
-        path.move(to: CGPoint(x: 15, y: 15 + 4 * sign))
-        path.line(to: CGPoint(x: 15, y: 15 + 12 * sign))
+        path.move(to: CGPoint(x: 12 + 3.5 * sign, y: 12))
+        path.line(to: CGPoint(x: 12 + 10 * sign, y: 12))
+        path.move(to: CGPoint(x: 12, y: 12 + 3.5 * sign))
+        path.line(to: CGPoint(x: 12, y: 12 + 10 * sign))
       }
       path.lineCapStyle = .round
-      path.lineWidth = 4.5
+      path.lineWidth = 3.5
       NSColor.white.setStroke()
       path.stroke()
-      path.lineWidth = 2.5
+      path.lineWidth = 1.8
       NSColor(srgbRed: 0, green: 0.36, blue: 0.91, alpha: 1).setStroke()
       path.stroke()
       return true
     }
-    return NSCursor(image: image, hotSpot: CGPoint(x: 15, y: 15))
+    return NSCursor(image: image, hotSpot: CGPoint(x: 12, y: 12))
   }()
 }
 
@@ -121,17 +121,20 @@ extension NSCursor {
 final class CaptureButton: NSButton {
   private var hovered = false { didSet { needsDisplay = true } }
 
-  init(_ action: CaptureAction, symbol: String, label: String, shortcut: String) {
+  var chosen = false { didSet { needsDisplay = true } }
+  var swatch: NSColor?
+
+  init(tag: Int, symbol: String, label: String, shortcut: String) {
     super.init(frame: .zero)
-    tag = action.rawValue
+    self.tag = tag
     title = ""
     imagePosition = .imageOnly
     isBordered = false
     image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
     setAccessibilityLabel(label)
-    setAccessibilityHelp("Press \(shortcut)")
-    widthAnchor.constraint(equalToConstant: 38).isActive = true
-    heightAnchor.constraint(equalToConstant: 34).isActive = true
+    if !shortcut.isEmpty { setAccessibilityHelp("Press \(shortcut)") }
+    widthAnchor.constraint(equalToConstant: 28).isActive = true
+    heightAnchor.constraint(equalToConstant: 26).isActive = true
     addTrackingArea(
       NSTrackingArea(
         rect: .zero, options: [.activeAlways, .mouseEnteredAndExited, .inVisibleRect],
@@ -149,19 +152,34 @@ final class CaptureButton: NSButton {
   override func draw(_ dirtyRect: NSRect) {
     let primary = tag == CaptureAction.latex.rawValue
     let pressed = cell?.isHighlighted == true
-    if primary || hovered || pressed {
+    if chosen || primary || hovered || pressed {
       let blue = NSColor(srgbRed: 0.02, green: 0.39, blue: 0.89, alpha: 1)
       let fill =
         primary
         ? (blue.blended(withFraction: pressed ? 0.25 : hovered ? 0.12 : 0, of: .black) ?? blue)
-        : NSColor.labelColor.withAlphaComponent(pressed ? 0.2 : 0.1)
+        : chosen
+          ? blue.withAlphaComponent(0.20)
+          : NSColor.labelColor.withAlphaComponent(pressed ? 0.2 : 0.1)
       fill.setFill()
-      NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8).fill()
+      NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 6, yRadius: 6).fill()
     }
     let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
     let ink = NSColor(srgbRed: 0.09, green: 0.13, blue: 0.19, alpha: 1)
-    let tint: NSColor = primary || dark ? .white : ink
-    let config = NSImage.SymbolConfiguration(pointSize: 18, weight: .semibold)
+    let tint: NSColor =
+      primary ? .white : chosen ? (dark ? .systemCyan : .systemBlue) : dark ? .white : ink
+    if swatch != nil || (ControlStrip.sizeTag...ControlStrip.sizeTag + 2).contains(tag) {
+      let radius: CGFloat = swatch != nil ? 6.5 : [2, 4, 6][tag - ControlStrip.sizeTag]
+      let dot = NSBezierPath(
+        ovalIn: CGRect(
+          x: bounds.midX - radius, y: bounds.midY - radius, width: radius * 2, height: radius * 2))
+      (swatch ?? tint).setFill()
+      dot.fill()
+      NSColor.labelColor.withAlphaComponent(0.25).setStroke()
+      dot.lineWidth = 0.5
+      dot.stroke()
+      return
+    }
+    let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
       .applying(.init(paletteColors: [tint]))
     guard let glyph = image?.withSymbolConfiguration(config) else { return }
     NSGraphicsContext.saveGraphicsState()
@@ -172,7 +190,7 @@ final class CaptureButton: NSButton {
     transform.concat()
     glyph.draw(
       at: CGPoint(x: -glyph.size.width / 2, y: -glyph.size.height / 2),
-      from: .zero, operation: .sourceOver, fraction: 1)
+      from: .zero, operation: .sourceOver, fraction: isEnabled ? 1 : 0.29)
     NSGraphicsContext.restoreGraphicsState()
   }
 }

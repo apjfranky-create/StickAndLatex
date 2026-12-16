@@ -1,25 +1,39 @@
-FormulaSnip 2.2   •   Capture, Pin, and Copy LaTeX
+FormulaSnip 2.3   •   Capture, Annotate, Pin, and Copy LaTeX
 
-Press Control–Command–M on the display you want to capture. Look for the blue crosshair and the size badge near the upper-left corner of the outline. The numbers show the width and height of the exported image in pixels. On empty space, the badge says “Drag to select”. Click the outline to select it, or drag anywhere to make a freehand rectangular selection.
+Press Control–Command–M on the display you want to capture. A blue crosshair and a badge show the output size in pixels. Click the outlined window, panel, card, or isolated equation. Drag anywhere for a custom rectangle.
 
-Before you click
+Before clicking
   Tab             Switch between the whole window and the region under the pointer
   ↑ / ↓           Expand to a parent or narrow to a smaller region
   Scroll          Move between nested regions
   Esc             Cancel
 
-Once selected, drag inside to move the crop or drag a blue handle to resize. Right-click to select again. The toolbar icons from left to right are:
+Editing
+Drag inside the selection to move the crop or drag a handle to resize it. Arrow keys move by one pixel. Shift–Arrow changes the size. Select a tool and drag inside the crop. Select the same tool again or right-click to leave it. With no tool selected, right-click to select again.
 
+  R               Crop to a smaller rectangle
+  B / O           Rectangle or ellipse
+  A               Arrow
+  D / H           Pen or highlighter
+  M               Mosaic. Choose a dot for block size or the solid rectangle for a black cover.
+  T               Click to type. Return confirms, Shift–Return adds a line, Esc discards the draft.
+  E               Erase whole annotations by clicking or dragging across them
+  Command–Z       Undo an edit or crop
+  Shift–Command–Z Redo
+
+Colors and sizes appear next to the toolbar for tools that support them. While typing, Command–C and Command–V work on text.
+
+Finish
   L               Copy the formula as LaTeX
-  Esc             Cancel
-  P               Pin the image above other windows
-  Command–S       Save as PNG
-  Command–C       Copy the image (also Return or double-click)
+  Esc             Cancel without saving
+  P               Pin the edited image above other windows
+  Command–S       Save the edited image as PNG
+  Command–C       Copy the edited image (also Return, or double-click with no tool selected)
 
-Use Command–V to paste in any compatible app. Drag a pin to move it, double-click it to close, or right-click it for more options.
+Use Command–V to paste in any compatible app. Choose Pin Image from Clipboard in the menu bar to float an existing image. Drag a pin to move it, double-click to close, or right-click for options.
 
 Formulas
-Choose LaTeX Format in the menu bar for plain source, inline math, or display math. Control–Shift–Command–M uses inline math for one capture. Use Copy Last Formula As to change formats without running recognition again. Select one formula at a time and check the output, especially subscripts and fractions.
+The blue magnifier reads the original crop without your pen, shapes, or typed notes. Mosaic and solid covers remain in place. Choose LaTeX Format in the menu bar for plain source, inline math, or display math. Control–Shift–Command–M uses inline math for one capture. Use Copy Last Formula As to change formats without running recognition again. Select one formula at a time and check subscripts and fractions.
 
 Permissions
 Allow screen recording in System Settings > Privacy & Security to capture the screen. Window and panel detection works with this permission alone. Detect UI Controls is optional. It uses Accessibility to locate controls in supporting apps. You can also copy an image yourself and choose Recognize Formula from Clipboard.

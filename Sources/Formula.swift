@@ -186,16 +186,49 @@ enum Formula {
     }
     guard bg - floor >= 25 else { throw empty }
     let threshold = bg - max(15, (bg - floor) / 5)
-    var x0 = w
-    var x1 = -1
-    var y0 = h
-    var y1 = -1
-    for y in 0..<h {
-      for x in 0..<w where Int(buffer[y * w + x]) < threshold {
-        x0 = min(x0, x)
-        x1 = max(x1, x)
-        y0 = min(y0, y)
-        y1 = max(y1, y)
+    func inkBounds(_ xs: Range<Int>, _ ys: Range<Int>) -> (Int, Int, Int, Int) {
+      var x0 = w
+      var x1 = -1
+      var y0 = h
+      var y1 = -1
+      for y in ys {
+        for x in xs where Int(buffer[y * w + x]) < threshold {
+          x0 = min(x0, x)
+          x1 = max(x1, x)
+          y0 = min(y0, y)
+          y1 = max(y1, y)
+        }
+      }
+      return (x0, x1, y0, y1)
+    }
+    var (x0, x1, y0, y1) = inkBounds(0..<w, 0..<h)
+    // A captured card can include its own rule. Only trim a closed frame
+    // with whitespace inside all four edges, never a fraction bar or radical.
+    if x1 - x0 > 48 && y1 - y0 > 28 {
+      func row(_ y: Int) -> Bool {
+        var n = 0
+        for x in x0...x1 where Int(buffer[y * w + x]) < threshold { n += 1 }
+        return n * 5 > (x1 - x0 + 1) * 4
+      }
+      func column(_ x: Int) -> Bool {
+        var n = 0
+        for y in y0...y1 where Int(buffer[y * w + x]) < threshold { n += 1 }
+        return n * 5 > (y1 - y0 + 1) * 4
+      }
+      if row(y0), row(y1), column(x0), column(x1) {
+        let limit = min(16, (y1 - y0) / 6)
+        var l = x0
+        var r = x1
+        var t = y0
+        var b = y1
+        while l - x0 < limit && column(l) { l += 1 }
+        while x1 - r < limit && column(r) { r -= 1 }
+        while t - y0 < limit && row(t) { t += 1 }
+        while y1 - b < limit && row(b) { b -= 1 }
+        let inner = inkBounds(l..<(r + 1), t..<(b + 1))
+        if inner.0 > l, inner.1 < r, inner.2 > t, inner.3 < b {
+          (x0, x1, y0, y1) = inner
+        }
       }
     }
     let cw = x1 - x0 + 1

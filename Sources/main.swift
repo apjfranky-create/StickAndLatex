@@ -90,9 +90,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   private func showIdleIcon() {
-    let mark = NSImage(size: CGSize(width: 18, height: 18), flipped: false) { rect in
+    let mark = NSImage(size: CGSize(width: 16, height: 16), flipped: false) { _ in
+      NSGraphicsContext.current?.cgContext.scaleBy(x: 16.0 / 18, y: 16.0 / 18)
       NSColor.black.setStroke()
-      let corners = NSBezierPath.viewfinder(rect.insetBy(dx: 1.5, dy: 1.5), arm: 3.5)
+      let corners = NSBezierPath.viewfinder(CGRect(x: 1.5, y: 1.5, width: 15, height: 15), arm: 3.5)
       corners.lineWidth = 1.8
       corners.stroke()
       let sigma = NSBezierPath()
@@ -193,6 +194,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
       m.tag = f.rawValue
     }
     _ = add("Recognize Formula from Clipboard", #selector(fromClipboard), "doc.on.clipboard")
+    _ = add("Pin Image from Clipboard", #selector(pinClipboard), "pin")
     add("Close All Pins", #selector(closePins), "pin.slash").isEnabled = !pins.isEmpty
     let prev = menu.addItem(withTitle: "Copy Last Formula As", action: nil, keyEquivalent: "")
     prev.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: nil)
@@ -329,6 +331,27 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     recognize(data, preferred)
   }
 
+  @objc private func pinClipboard() {
+    let screen =
+      NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+    guard let screen, let snip = Snip.fromClipboard(within: screen.visibleFrame) else {
+      toast("Copy an image to the clipboard first.", symbol: "photo")
+      return
+    }
+    showPin(snip)
+  }
+
+  private func showPin(_ snip: Snip) {
+    let pin = PinPanel(
+      snip: snip,
+      dismiss: { [weak self] pin in self?.pins.removeAll { $0 === pin } },
+      report: { [weak self] message in
+        self?.toast(message, symbol: "exclamationmark.triangle", seconds: 4)
+      })
+    pins.append(pin)
+    pin.orderFrontRegardless()
+  }
+
   // Recheck on every attempt, but never trigger repeated consent prompts in a session.
   private func checkScreenAccess() -> Bool {
     if CGPreflightScreenCaptureAccess() { return true }
@@ -399,13 +422,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     case .save:
       snip.save(onFailure: report)
     case .pin:
-      let pin = PinPanel(
-        snip: snip,
-        dismiss: { [weak self] pin in
-          self?.pins.removeAll { $0 === pin }
-        }, report: report)
-      pins.append(pin)
-      pin.orderFrontRegardless()
+      showPin(snip)
     case .latex:
       guard let data = snip.png else {
         report("Could not read the image.")

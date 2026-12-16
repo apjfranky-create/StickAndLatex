@@ -6,6 +6,21 @@ let model = Bundle.main.resourceURL!.appendingPathComponent("model")
 let signature: OSType = 0x4653_4E50  // FSNP
 let defaults = UserDefaults.standard
 
+// Share one shortcut definition between Carbon registration and the menu.
+enum CaptureShortcut: UInt32, CaseIterable {
+  case capture = 1
+  case inline
+
+  var keyCode: UInt32 { UInt32(self == .capture ? kVK_F1 : kVK_ANSI_M) }
+  var modifiers: UInt32 { self == .capture ? 0 : UInt32(controlKey | shiftKey | cmdKey) }
+  var menuKey: String {
+    self == .capture ? String(Unicode.Scalar(NSEvent.SpecialKey.f1.rawValue)!) : "m"
+  }
+  var menuModifiers: NSEvent.ModifierFlags {
+    self == .capture ? [] : [.control, .shift, .command]
+  }
+}
+
 func invokeHotKey(
   _ next: EventHandlerCallRef?, _ event: EventRef?, _ data: UnsafeMutableRawPointer?
 ) -> OSStatus {
@@ -14,10 +29,10 @@ func invokeHotKey(
     GetEventParameter(
       event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
       MemoryLayout<EventHotKeyID>.size, nil, &key) == noErr,
-    key.signature == signature, let format = Output(rawValue: Int(key.id))
+    key.signature == signature, let shortcut = CaptureShortcut(rawValue: key.id)
   else { return OSStatus(eventNotHandledErr) }
   let app = Unmanaged<Controller>.fromOpaque(data).takeUnretainedValue()
-  app.snip(format == .inline ? .inline : app.preferred)
+  app.snip(shortcut == .inline ? .inline : app.preferred)
   return noErr
 }
 
@@ -33,7 +48,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
   var capture: CapturePanel?
   var pins = [PinPanel]()
   var preferred: Output { Output(rawValue: defaults.integer(forKey: "format")) ?? .raw }
-  var keyErrors = [String]()
+  var keyErrors = Set<CaptureShortcut>()
   let login = SMAppService.mainApp
 
   func applicationDidFinishLaunching(_ notification: Notification) {
@@ -53,13 +68,17 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let ok = InstallEventHandler(
       GetApplicationEventTarget(), invokeHotKey, 1, &spec,
       Unmanaged.passUnretained(self).toOpaque(), nil)
-    for f in [Output.display, .inline] {
-      let modifiers = UInt32(controlKey | cmdKey | (f == .inline ? shiftKey : 0))
+    for shortcut in CaptureShortcut.allCases {
+      guard ok == noErr else {
+        keyErrors.insert(shortcut)
+        continue
+      }
       var ref: EventHotKeyRef?
       let r = RegisterEventHotKey(
-        UInt32(kVK_ANSI_M), modifiers, EventHotKeyID(signature: signature, id: UInt32(f.rawValue)),
+        shortcut.keyCode, shortcut.modifiers,
+        EventHotKeyID(signature: signature, id: shortcut.rawValue),
         GetApplicationEventTarget(), 0, &ref)
-      if ok == noErr, r == noErr, let ref { keys.append(ref) } else { keyErrors.append(f.name) }
+      if r == noErr, let ref { keys.append(ref) } else { keyErrors.insert(shortcut) }
     }
     if CommandLine.arguments.contains("--enable-login")
       && (login.status == .notRegistered || login.status == .notFound)
@@ -185,13 +204,13 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
       return m
     }
     menu.addItem(.sectionHeader(title: "FormulaSnip"))
-    for f in [Output.display, .inline] {
+    for shortcut in CaptureShortcut.allCases {
       let m = add(
-        f == .display ? "Capture…" : "Capture with Inline Math…", #selector(chooseSnip),
-        f == .display ? "viewfinder" : "text.alignleft", keyErrors.contains(f.name) ? "" : "m")
-      m.keyEquivalentModifierMask =
-        f == .display ? [.control, .command] : [.control, .shift, .command]
-      m.tag = f.rawValue
+        shortcut == .capture ? "Capture…" : "Capture with Inline Math…", #selector(chooseSnip),
+        shortcut == .capture ? "viewfinder" : "text.alignleft",
+        keyErrors.contains(shortcut) ? "" : shortcut.menuKey)
+      m.keyEquivalentModifierMask = shortcut.menuModifiers
+      m.tag = Int(shortcut.rawValue)
     }
     _ = add("Recognize Formula from Clipboard", #selector(fromClipboard), "doc.on.clipboard")
     _ = add("Pin Image from Clipboard", #selector(pinClipboard), "pin")
@@ -273,7 +292,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     copyResult(last, output)
   }
   @objc func chooseSnip(_ sender: NSMenuItem) {
-    let output: Output = sender.tag == Output.inline.rawValue ? .inline : preferred
+    let output: Output = sender.tag == Int(CaptureShortcut.inline.rawValue) ? .inline : preferred
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { self.snip(output) }
   }
   func copyResult(_ latex: String, _ output: Output) {

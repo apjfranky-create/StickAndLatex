@@ -1,6 +1,8 @@
 FormulaSnip 2.3   •   Capture, Annotate, Pin, and Copy LaTeX
 
-Press Control–Command–M on the display you want to capture. A blue crosshair and a badge show the output size in pixels. Click the outlined window, panel, card, or isolated equation. Drag anywhere for a custom rectangle.
+Press F1 on the display you want to capture. If the key adjusts brightness, press Fn–F1. A blue crosshair and a badge show the output size in pixels. Click the outlined window, panel, card, or isolated equation. Drag anywhere for a custom rectangle.
+
+Click the framed sigma icon in the menu bar to change LaTeX Format, Detect UI Controls, or Open at Login.
 
 Before clicking
   Tab             Switch between the whole window and the region under the pointer

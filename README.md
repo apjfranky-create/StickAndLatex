@@ -2,7 +2,11 @@
 
 **FormulaSnip** is a macOS menu bar app for capturing and annotating screenshots, pinning reference images, and copying equations as LaTeX. Recognition runs locally on Apple silicon.
 
-Press **⌃⌘M** to start a capture. A blue crosshair and a dark badge appear immediately. The outline first finds the window under your pointer, then narrows to a panel, card, or isolated block of content when possible. The desktop stays live and undimmed. Click to select it or drag to draw a rectangle.
+Press **F1** to start a capture. A blue crosshair and a dark badge appear immediately. The outline first finds the window under your pointer, then narrows to a panel, card, or isolated block of content when possible. The desktop stays live and undimmed. Click to select it or drag to draw a rectangle.
+
+If the top row controls brightness, press **Fn–F1**. [Apple’s function key guide](https://support.apple.com/en-us/102439) explains how to use standard function keys. FormulaSnip leaves your keyboard settings unchanged.
+
+Click the framed sigma icon in the menu bar to change **LaTeX Format**, **Detect UI Controls**, or **Open at Login**.
 
 The badge near the top-left corner shows the output size in pixels as you hover, drag, or resize. On a 2× Retina display, a 480 × 250 point selection produces a 960 × 500 pixel PNG. When there is no target, the badge reads **Drag to select**.
 
@@ -12,7 +16,7 @@ The badge near the top-left corner shows the output size in pixels as you hover,
 
 | Input | Action |
 | --- | --- |
-| Control–Command–M | Start a capture on the display under the pointer |
+| F1 | Start a capture on the display under the pointer |
 | Tab | Switch between the whole window and the detected region |
 | ↑ / ↓ or scroll | Expand to a parent region or narrow to a smaller one |
 | Click | Select the outlined region and show the toolbar |

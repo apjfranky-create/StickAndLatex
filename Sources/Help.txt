@@ -1,6 +1,6 @@
-FormulaSnip 2.1   •   Capture, Pin, and Copy LaTeX
+FormulaSnip 2.2   •   Capture, Pin, and Copy LaTeX
 
-Press Control–Command–M on the display you want to capture. Move the pointer to preview a window or panel. Click the outline to select it, or drag anywhere to make a freehand rectangular selection.
+Press Control–Command–M on the display you want to capture. Look for the blue crosshair and the size badge near the upper-left corner of the outline. The numbers show the width and height of the exported image in pixels. On empty space, the badge says “Drag to select”. Click the outline to select it, or drag anywhere to make a freehand rectangular selection.
 
 Before you click
   Tab             Switch between the whole window and the region under the pointer

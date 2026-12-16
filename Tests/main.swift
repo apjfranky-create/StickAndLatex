@@ -31,6 +31,22 @@ precondition(safe.contains(box.toolbar(bar, within: safe)))
 box.begin(.zero)
 box.update(CGPoint(x: 640, y: 340))
 precondition(safe.contains(box.toolbar(bar, within: safe)))
+
+let badgeBounds = CGRect(x: 8, y: 60, width: 624, height: 248)
+for rect in [
+  screen, CGRect(x: 0, y: 0, width: 42, height: 22),
+  CGRect(x: 580, y: 22, width: 60, height: 70), CGRect(x: 606, y: 320, width: 30, height: 20),
+  CGRect(x: 0, y: 318, width: 35, height: 18), CGRect(x: 88, y: 76, width: 185, height: 152),
+] {
+  var area = Selection(size: size)
+  area.set(rect)
+  let toolbar = area.toolbar(bar, within: badgeBounds)
+  let badge = CaptureBadge(region: rect, pixels: rect.size, safe: badgeBounds, toolbar: toolbar)
+  precondition(badgeBounds.contains(toolbar))
+  precondition(badgeBounds.contains(badge.frame) && !badge.frame.intersects(toolbar))
+  if rect != screen { precondition(!badge.frame.intersects(rect)) }
+}
+
 precondition(Output.raw.format("x") == "x")
 precondition(Output.inline.format("a\nb") == "$a b$")
 precondition(Output.display.format("x") == "$$\nx\n$$")
@@ -69,6 +85,36 @@ func event(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) -> NSEvent {
     timestamp: 0, windowNumber: window.windowNumber, context: nil,
     eventNumber: 0, clickCount: 1, pressure: 1)!
 }
+func preview(_ view: CaptureView, _ file: String) throws {
+  view.layoutSubtreeIfNeeded()
+  let bitmap = view.bitmapImageRepForCachingDisplay(in: screen)!
+  view.cacheDisplay(in: screen, to: bitmap)
+  try bitmap.representation(using: .png, properties: [:])!.write(
+    to: URL(fileURLWithPath: ".build/\(file).png"))
+}
+
+// The very first draw precedes ScreenCaptureKit, even on an empty desktop.
+let live = CaptureView(
+  frame: screen, safe: safe, scale: 2, format: .raw,
+  windows: [SnapWindow(frame: CGRect(x: 100, y: 70, width: 440, height: 190), pid: 11)]
+) { _, _ in }
+window.contentView = live
+live.hover(at: .zero)
+precondition(live.badge.text == "Drag to select" && safe.contains(live.badge.frame))
+live.hover(at: CGPoint(x: 200, y: 120))
+precondition(live.badge.text == "880 × 380 px" && live.badge.frame.minX == 100)
+precondition(live.badge.frame.minY > live.previewRect!.maxY)
+live.mouseDown(with: event(.leftMouseDown, 144, 150))
+live.mouseDragged(with: event(.leftMouseDragged, 180, 190))
+precondition(live.badge.text == "72 × 80 px")
+live.mouseUp(with: event(.leftMouseUp, 180, 190))
+live.mouseDown(with: event(.leftMouseDown, 180, 190))
+live.mouseDragged(with: event(.leftMouseDragged, 207, 210))
+precondition(live.badge.text == "126 × 120 px")
+live.mouseUp(with: event(.leftMouseUp, 207, 210))
+live.rightMouseDown(with: event(.rightMouseDown, 10, 5))
+precondition(live.badge.text == "Drag to select")
+print("PASS  immediate capture feedback, Retina dimensions, dragging, resizing, edge placement")
 
 // Construct a split view with a nested card. The layout is asymmetric so a
 // top-left / bottom-left mixup or a Retina scale error cannot pass unnoticed.
@@ -171,6 +217,7 @@ for action in [CaptureAction.cancel, .copy, .pin, .save, .latex] {
   window.contentView = view
   view.hover(at: CGPoint(x: 200, y: 248))
   precondition(view.previewRect == front.frame)
+  if action == .latex { try preview(view, "hover") }
   view.mouseDown(with: event(.leftMouseDown, 200, 248))
   view.mouseDragged(with: event(.leftMouseDragged, 440, 150))
   view.mouseUp(with: event(.leftMouseUp, 440, 150))
@@ -183,11 +230,12 @@ for action in [CaptureAction.cancel, .copy, .pin, .save, .latex] {
     buttons.allSatisfy {
       $0.title.isEmpty && $0.image != nil && $0.imagePosition == .imageOnly && $0.toolTip == nil
     })
+  let dimensions = view.badge.text
   if action == .latex {
-    let preview = view.bitmapImageRepForCachingDisplay(in: screen)!
-    view.cacheDisplay(in: screen, to: preview)
-    try preview.representation(using: .png, properties: [:])!.write(
-      to: URL(fileURLWithPath: ".build/preview.png"))
+    view.appearance = NSAppearance(named: .aqua)
+    try preview(view, "preview")
+    view.appearance = NSAppearance(named: .darkAqua)
+    try preview(view, "preview-dark")
   }
   buttons.first(where: { $0.tag == action.rawValue })!.performClick(nil)
   view.finish(.cancel)
@@ -197,6 +245,7 @@ for action in [CaptureAction.cancel, .copy, .pin, .save, .latex] {
     continue
   }
   let snip = result!
+  precondition(dimensions == "\(snip.image.width) × \(snip.image.height) px")
   precondition(snip.frame == CGRect(x: 200, y: 150, width: 240, height: 98))
   precondition(snip.image.width == snapshot.width * 240 / 640)
   precondition(snip.image.height == snapshot.height * 98 / 340)

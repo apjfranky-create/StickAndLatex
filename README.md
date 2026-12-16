@@ -2,9 +2,11 @@
 
 **FormulaSnip** is a macOS menu bar app for capturing windows, pinning reference images, and copying equations as LaTeX. Recognition runs locally on Apple silicon.
 
-Press **⌃⌘M** and move the pointer. A blue outline follows the window, pane, or card under it while the desktop stays live. Click to select the outlined area or drag to draw your own rectangle.
+Press **⌃⌘M** to start a capture. A blue crosshair and a dark badge appear immediately. The outline follows the window, pane, or card under the pointer while the desktop stays live and undimmed. Click to select it or drag to draw a rectangle.
 
-![A selected quadratic formula with an icon-only toolbar for LaTeX, cancel, pin, save, and copy](docs/selection.png)
+The badge near the top-left corner shows the output size in pixels as you hover, drag, or resize. On a 2× Retina display, a 480 × 250 point selection produces a 960 × 500 pixel PNG. When there is no target, the badge reads **Drag to select**.
+
+![A blue crosshair and a size badge appear as FormulaSnip outlines the window under the pointer](docs/hover.png)
 
 ## Choose a region
 
@@ -24,13 +26,15 @@ The screenshot contains the visible pixels within the outline. If another window
 
 ## Use the toolbar
 
+![The selected window with an icon-only toolbar for LaTeX, cancel, pin, save, and copy](docs/selection.png)
+
 The five icons appear in this order, from left to right.
 
 | Icon | Shortcut | Action |
 | --- | --- | --- |
-| Magnifier with sparkle | L | Recognize the equation and copy LaTeX |
+| Magnifier on a blue button | L | Recognize the equation and copy LaTeX |
 | Cross | Esc | Cancel |
-| Pin | P | Keep an image above other windows |
+| Angled pin | P | Keep an image above other windows |
 | Arrow into a tray | ⌘S | Save a PNG |
 | Overlapping sheets | ⌘C or Return | Copy the image at screen resolution |
 

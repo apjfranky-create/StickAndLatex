@@ -95,7 +95,7 @@ final class CapturePanel: NSPanel {
     let desktopTop = NSScreen.screens.first?.frame.maxY ?? screen.frame.maxY
     let windows = SnapWindow.visible(on: frame, desktopTop: desktopTop)
     let overlay = CaptureView(
-      frame: frame, safe: safe, format: format, windows: windows,
+      frame: frame, safe: safe, scale: screen.backingScaleFactor, format: format, windows: windows,
       desktopTop: desktopTop, useElements: useElements, done: done)
     overlay.requestFrame = { [weak self] preview in self?.loadFrame(preview: preview) }
     contentView = overlay
@@ -157,6 +157,7 @@ final class CapturePanel: NSPanel {
 final class CaptureView: NSView {
   private let screenFrame: CGRect
   private let safe: CGRect
+  private let scale: CGFloat
   private var image: CGImage?
   private var background: NSImage?
   private var targets: SnapTargets
@@ -176,6 +177,15 @@ final class CaptureView: NSView {
     guard !dragging, !selection.valid, !candidates.isEmpty else { return nil }
     return windowOnly ? candidates.last : candidates[level]
   }
+  var badge: CaptureBadge {
+    let region = selection.valid ? selection.rect : previewRect
+    let resolution =
+      image.map { CGSize(width: $0.width, height: $0.height) }
+      ?? CGSize(width: bounds.width * scale, height: bounds.height * scale)
+    return CaptureBadge(
+      region: region, pixels: region.map { selection.crop($0, pixels: resolution).size },
+      safe: safe, toolbar: toolbar.isHidden ? nil : toolbar.frame)
+  }
   private let toolbar = NSVisualEffectView()
   private var selection: Selection
   private var dragging = false
@@ -184,12 +194,13 @@ final class CaptureView: NSView {
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
   init(
-    frame: CGRect, safe: CGRect, image: CGImage? = nil, format: Output,
+    frame: CGRect, safe: CGRect, scale: CGFloat = 1, image: CGImage? = nil, format: Output,
     windows: [SnapWindow] = [], desktopTop: CGFloat = 0, useElements: Bool = false,
     done: @escaping (CaptureAction, Snip?) -> Void
   ) {
     self.screenFrame = frame
     self.safe = safe
+    self.scale = scale
     self.image = image
     self.background = image.map { NSImage(cgImage: $0, size: frame.size) }
     self.targets = SnapTargets(windows: windows)
@@ -215,44 +226,34 @@ final class CaptureView: NSView {
     toolbar.blendingMode = .withinWindow
     toolbar.state = .active
     toolbar.wantsLayer = true
-    toolbar.layer?.cornerRadius = 11
+    toolbar.layer?.cornerRadius = 13
     toolbar.layer?.masksToBounds = true
     toolbar.layer?.borderWidth = 0.5
     toolbar.layer?.borderColor = NSColor.separatorColor.cgColor
     let stack = NSStackView()
     stack.orientation = .horizontal
-    stack.spacing = 2
+    stack.spacing = 4
     stack.alignment = .centerY
     func button(_ action: CaptureAction, _ icon: String, _ label: String, _ shortcut: String) {
-      let b = NSButton(title: "", target: self, action: #selector(choose))
-      b.tag = action.rawValue
-      b.bezelStyle = .accessoryBarAction
-      b.isBordered = true
-      b.showsBorderOnlyWhileMouseInside = true
-      let config = NSImage.SymbolConfiguration(pointSize: 15, weight: .medium)
-      b.image = NSImage(systemSymbolName: icon, accessibilityDescription: label)?
-        .withSymbolConfiguration(config)
-      b.imagePosition = .imageOnly
-      b.setAccessibilityLabel(label)
-      b.setAccessibilityHelp("Press \(shortcut)")
-      b.widthAnchor.constraint(equalToConstant: 32).isActive = true
-      b.heightAnchor.constraint(equalToConstant: 30).isActive = true
+      let b = CaptureButton(action, symbol: icon, label: label, shortcut: shortcut)
+      b.target = self
+      b.action = #selector(choose)
       stack.addArrangedSubview(b)
     }
     button(.latex, "sparkle.magnifyingglass", "Copy " + format.name, "L")
     let line = NSBox()
     line.boxType = .separator
     line.widthAnchor.constraint(equalToConstant: 1).isActive = true
-    line.heightAnchor.constraint(equalToConstant: 18).isActive = true
+    line.heightAnchor.constraint(equalToConstant: 21).isActive = true
     stack.addArrangedSubview(line)
     button(.cancel, "xmark", "Cancel", "Esc")
-    button(.pin, "pin", "Pin to Screen", "P")
+    button(.pin, "pin.fill", "Pin to Screen", "P")
     button(.save, "square.and.arrow.down", "Save as PNG", "⌘S")
     button(.copy, "doc.on.doc", "Copy Image", "⌘C")
     toolbar.addSubview(stack)
     let size = stack.fittingSize
-    stack.frame = CGRect(x: 8, y: 6, width: ceil(size.width), height: ceil(size.height))
-    toolbar.frame.size = CGSize(width: stack.frame.width + 16, height: stack.frame.height + 12)
+    stack.frame = CGRect(x: 6, y: 6, width: ceil(size.width), height: ceil(size.height))
+    toolbar.frame.size = CGSize(width: stack.frame.width + 12, height: stack.frame.height + 12)
     toolbar.isHidden = true
     addSubview(toolbar)
   }
@@ -457,7 +458,7 @@ final class CaptureView: NSView {
   }
 
   override func resetCursorRects() {
-    addCursorRect(bounds, cursor: .crosshair)
+    addCursorRect(bounds, cursor: .captureCrosshair)
     if selection.valid {
       addCursorRect(selection.rect, cursor: .openHand)
       for grip in Selection.Grip.allCases {
@@ -478,15 +479,21 @@ final class CaptureView: NSView {
       NSColor.black.withAlphaComponent(0.005).setFill()
       bounds.fill(using: .copy)
     }
+    defer { badge.draw() }
     guard selection.valid else {
       if let previewRect {
         let path = NSBezierPath(rect: previewRect.insetBy(dx: 1, dy: 1))
         NSColor.white.withAlphaComponent(0.9).setStroke()
-        path.lineWidth = 3
+        path.lineWidth = 4
         path.stroke()
         NSColor.systemBlue.setStroke()
-        path.lineWidth = 1.75
+        path.lineWidth = 2
         path.stroke()
+        let corners = NSBezierPath.viewfinder(
+          previewRect.insetBy(dx: 2, dy: 2),
+          arm: min(12, min(previewRect.width, previewRect.height) / 4))
+        corners.lineWidth = 4
+        corners.stroke()
       }
       return
     }

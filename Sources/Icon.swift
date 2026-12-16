@@ -17,21 +17,23 @@ for s in [16, 32, 128, 256, 512] {
     g.cgContext.scaleBy(x: k, y: k)
     let bg = NSBezierPath(
       roundedRect: NSRect(x: 94, y: 94, width: 836, height: 836), xRadius: 190, yRadius: 190)
-    NSGradient(
-      starting: NSColor(srgbRed: 0.34, green: 0.25, blue: 0.77, alpha: 1),
-      ending: NSColor(srgbRed: 0.15, green: 0.64, blue: 0.85, alpha: 1))!.draw(in: bg, angle: 60)
+    NSGradient(colors: [
+      NSColor(srgbRed: 0.09, green: 0.13, blue: 0.62, alpha: 1),
+      NSColor(srgbRed: 0.01, green: 0.36, blue: 0.91, alpha: 1),
+      NSColor(srgbRed: 0.015, green: 0.64, blue: 0.98, alpha: 1),
+    ])!.draw(in: bg, angle: 112)
     let corners = NSBezierPath()
     for x in [-1.0, 1.0] {
       for y in [-1.0, 1.0] {
         func p(_ a: Double, _ b: Double) -> NSPoint { NSPoint(x: 512 + x * a, y: 512 + y * b) }
-        corners.move(to: p(151, 285))
-        corners.line(to: p(216, 285))
-        corners.curve(to: p(285, 216), controlPoint1: p(261, 285), controlPoint2: p(285, 261))
-        corners.line(to: p(285, 151))
+        corners.move(to: p(150, 298))
+        corners.line(to: p(233, 298))
+        corners.curve(to: p(298, 233), controlPoint1: p(274, 298), controlPoint2: p(298, 274))
+        corners.line(to: p(298, 150))
       }
     }
-    NSColor.white.withAlphaComponent(0.70).setStroke()
-    corners.lineWidth = 38
+    NSColor(srgbRed: 0.56, green: 0.98, blue: 1, alpha: 1).setStroke()
+    corners.lineWidth = pixels <= 32 ? 70 : 55
     corners.lineCapStyle = .round
     corners.stroke()
     let sigma = NSBezierPath()
@@ -44,7 +46,7 @@ for s in [16, 32, 128, 256, 512] {
     sigma.line(to: NSPoint(x: 665, y: 368))
     sigma.lineJoinStyle = .round
     sigma.lineCapStyle = .round
-    sigma.lineWidth = 65
+    sigma.lineWidth = pixels <= 32 ? 90 : 77
     NSColor.white.setStroke()
     sigma.stroke()
     NSGraphicsContext.restoreGraphicsState()

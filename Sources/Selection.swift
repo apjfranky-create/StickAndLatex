@@ -74,7 +74,8 @@ struct Selection {
     }
   }
 
-  func crop(pixels: CGSize) -> CGRect {
+  func crop(_ region: CGRect? = nil, pixels: CGSize) -> CGRect {
+    let rect = region ?? self.rect
     let sx = pixels.width / bounds.width
     let sy = pixels.height / bounds.height
     return CGRect(
@@ -87,7 +88,7 @@ struct Selection {
   func toolbar(_ size: CGSize, within safe: CGRect) -> CGRect {
     let x = max(safe.minX, min(rect.maxX - size.width, safe.maxX - size.width))
     var y = rect.minY - size.height - 12
-    if y < safe.minY { y = rect.maxY + 12 }
+    if y < safe.minY { y = max(safe.minY, rect.maxY + 12) }
     if y + size.height > safe.maxY {
       y = min(safe.maxY - size.height, max(safe.minY, rect.minY + 12))
     }

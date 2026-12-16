@@ -46,7 +46,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     menu.delegate = self
     menu.autoenablesItems = false
     item.menu = menu
-    status("sum", "FormulaSnip · Capture, Pin, and Copy LaTeX")
+    showIdleIcon()
     item.button?.setAccessibilityLabel("FormulaSnip")
     var spec = EventTypeSpec(
       eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
@@ -89,9 +89,31 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     return false
   }
 
-  func status(_ symbol: String, _ title: String) {
+  private func showIdleIcon() {
+    let mark = NSImage(size: CGSize(width: 18, height: 18), flipped: false) { rect in
+      NSColor.black.setStroke()
+      let corners = NSBezierPath.viewfinder(rect.insetBy(dx: 1.5, dy: 1.5), arm: 3.5)
+      corners.lineWidth = 1.8
+      corners.stroke()
+      let sigma = NSBezierPath()
+      sigma.move(to: CGPoint(x: 12.5, y: 13))
+      sigma.line(to: CGPoint(x: 5.5, y: 13))
+      sigma.line(to: CGPoint(x: 9.5, y: 9))
+      sigma.line(to: CGPoint(x: 5.5, y: 5))
+      sigma.line(to: CGPoint(x: 12.5, y: 5))
+      sigma.lineJoinStyle = .round
+      sigma.lineCapStyle = .round
+      sigma.lineWidth = 1.8
+      sigma.stroke()
+      return true
+    }
+    mark.isTemplate = true
+    status(mark, "FormulaSnip · Capture, Pin, and Copy LaTeX")
+  }
+
+  func status(_ image: NSImage?, _ title: String) {
     let button = item.button
-    button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
+    button?.image = image
     button?.title = button?.image == nil ? "∑" : ""
     button?.toolTip = title
   }
@@ -262,7 +284,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
   func recognize(_ data: Data, _ output: Output) {
     let boardVersion = NSPasteboard.general.changeCount
-    status("hourglass", "Recognizing formula")
+    status(
+      NSImage(systemSymbolName: "hourglass", accessibilityDescription: nil), "Recognizing formula")
     working = true
     let pending = DispatchWorkItem { [weak self] in
       self?.toast("Recognizing formula…", symbol: "hourglass", seconds: 15)
@@ -273,7 +296,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
       DispatchQueue.main.async {
         pending.cancel()
         self.working = false
-        self.status("sum", "FormulaSnip · Capture, Pin, and Copy LaTeX")
+        self.showIdleIcon()
         switch result {
         case .success(let latex):
           self.last = latex

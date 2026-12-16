@@ -23,7 +23,10 @@ internal static class Formula
         int w = source.Width, h = source.Height;
         var gray = new byte[checked(w * h)];
         var row = new byte[w * 4];
-        var bits = source.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        // GDI screen copies use BGRX. The fourth byte is undefined for an opaque bitmap.
+        bool alpha = Image.IsAlphaPixelFormat(source.PixelFormat);
+        var format = alpha ? PixelFormat.Format32bppArgb : PixelFormat.Format32bppRgb;
+        var bits = source.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, format);
         try
         {
             for (int y = 0; y < h; y++)
@@ -32,7 +35,7 @@ internal static class Formula
                 for (int x = 0, i = 0; x < w; x++, i += 4)
                 {
                     int value = (29 * row[i] + 150 * row[i + 1] + 77 * row[i + 2]) >> 8;
-                    gray[y * w + x] = (byte)(255 - (255 - value) * row[i + 3] / 255);
+                    gray[y * w + x] = (byte)(alpha ? 255 - (255 - value) * row[i + 3] / 255 : value);
                 }
             }
         }

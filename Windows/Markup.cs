@@ -125,7 +125,7 @@ internal sealed class Document(Bitmap source)
 
     internal Bitmap Render(bool formula)
     {
-        var result = source.Clone(Bounds, PixelFormat.Format32bppArgb);
+        var result = source.Clone(Bounds, PixelFormat.Format32bppRgb);
         using var g = Graphics.FromImage(result);
         g.TranslateTransform(-Bounds.X, -Bounds.Y);
         g.SmoothingMode = SmoothingMode.AntiAlias;

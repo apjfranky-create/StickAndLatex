@@ -23,10 +23,12 @@ internal static class Checks
                 g.DrawImageUnscaled(equation, 250, 195);
             }
             var monitor = new Rectangle(Point.Empty, source.Size);
+            var gray = Formula.Gray(source);
+            log.WriteLine($"Fixture {equation.Size}, source {source.PixelFormat}, dark pixels {gray.Count(p => p < 128)}");
             var regions = new Regions(source, [monitor]);
             var candidates = regions.At(new Point(456, 260));
             log.WriteLine(string.Join("; ", candidates));
-            Check(candidates.Count >= 2 && candidates[0].Width < 590 && candidates[0].Width >= 385, "Automatic equation detection");
+            bool isolated = candidates.Count >= 2 && candidates[0].Width < 590 && candidates[0].Width >= 385;
             var doc = new Document(source);
             doc.Commit(candidates[0]);
             var arrow = new Mark(Tool.Arrow, new Point(400,240), Color.Red, 1, 1) { End = new Point(540,255) };
@@ -60,6 +62,7 @@ internal static class Checks
             string tex = Formula.Recognize(clean);
             log.WriteLine("Recognized: " + tex);
             Check(tex == @"x=\frac{-b\pm\sqrt{b^{2}-4ac}}{2a}", "Offline OCR matches the macOS equation fixture");
+            Check(isolated, "Automatic equation detection");
             return 0;
         }
         catch (Exception error) { log.WriteLine(error); return 1; }

@@ -29,6 +29,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
   var panel: NSPanel?
   var hideWork: DispatchWorkItem?
   var working = false
+  private var requestedScreenAccess = false
   var capture: CapturePanel?
   var pins = [PinPanel]()
   var preferred: Output { Output(rawValue: defaults.integer(forKey: "format")) ?? .raw }
@@ -69,6 +70,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     defaults.set(keys.count, forKey: "registeredShortcutCount")
     defaults.set(login.status.rawValue, forKey: "loginStatus")
+    if CommandLine.arguments.contains("--request-screen-recording") {
+      _ = checkScreenAccess()
+    }
     if !keyErrors.isEmpty {
       toast(
         "A shortcut is in use. Start a capture from the menu bar.",
@@ -302,6 +306,16 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     recognize(data, preferred)
   }
 
+  // Recheck on every attempt, but never trigger repeated consent prompts in a session.
+  private func checkScreenAccess() -> Bool {
+    if CGPreflightScreenCaptureAccess() { return true }
+    if !requestedScreenAccess {
+      requestedScreenAccess = true
+      if CGRequestScreenCaptureAccess() { return true }
+    }
+    return false
+  }
+
   func snip(_ output: Output) {
     guard !working else { return }
     if let capture {
@@ -317,7 +331,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     Task { @MainActor [weak self] in
       guard let self, self.capture == nil else { return }
       // Keep the system consent dialog reachable before presenting the overlay.
-      guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
+      guard self.checkScreenAccess() else {
         self.toast(
           "Allow Screen Recording in System Settings, then reopen FormulaSnip.",
           symbol: "exclamationmark.triangle", seconds: 6)

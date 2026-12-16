@@ -56,6 +56,12 @@ open .build/FormulaSnip.app
 
 The build produces a locally signed app. To keep it, quit FormulaSnip, move `.build/FormulaSnip.app` to Applications, and open it there. Select **Open at Login** in the menu bar to start it automatically. Tests use synthetic windows, a [typeset equation](Tests/equation.tex), and a private pasteboard.
 
+### Keep permissions across local updates
+
+For repeat builds, sign each version with the same code-signing identity in your macOS keychain. Set `FORMULASNIP_SIGN_IDENTITY` to its name or certificate fingerprint. Alternatively, put the certificate's 40-character SHA-1 fingerprint in `~/Library/Application Support/StickAndLatex/signing-identity`. The environment variable takes precedence. If the configured identity is unavailable, the build fails.
+
+Without a configured identity the build uses ad hoc signing. [Apple explains why the signature then changes with the build](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements). If the screen recording switch appears enabled but macOS still rejects the app after a signing change, quit FormulaSnip, remove its old entry in Screen & System Audio Recording, and add the installed app again. Approve the new identity and reopen the app when prompted.
+
 ## Permissions and privacy
 
 - **Screen Recording** allows FormulaSnip to analyze a preview and capture the selected pixels. Allow it under **System Settings → Privacy & Security** and reopen the app if prompted. You can also use **Recognize Formula from Clipboard** with an existing image.

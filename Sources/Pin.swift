@@ -17,16 +17,16 @@ final class PinPanel: NSPanel {
     collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
     hidesOnDeactivate = false
     hasShadow = true
-    title = "贴图"
+    title = "Pin"
     let view = PinnedImage(frame: CGRect(origin: .zero, size: snip.frame.size))
     view.image = NSImage(cgImage: snip.image, size: snip.frame.size)
     view.imageScaling = .scaleAxesIndependently
-    view.toolTip = "拖动移动，双击关闭，右键查看更多操作"
-    view.setAccessibilityLabel("屏幕贴图")
+    view.toolTip = "Drag to move, double-click to close, or right-click for options."
+    view.setAccessibilityLabel("Pinned Image")
     let menu = NSMenu()
     for (name, action) in [
-      ("复制图片", #selector(copyImage)), ("保存为 PNG…", #selector(saveImage)),
-      ("关闭贴图", #selector(removePin)),
+      ("Copy Image", #selector(copyImage)), ("Save as PNG…", #selector(saveImage)),
+      ("Close Pin", #selector(removePin)),
     ] {
       menu.addItem(withTitle: name, action: action, keyEquivalent: "").target = self
     }
@@ -35,7 +35,7 @@ final class PinPanel: NSPanel {
   }
 
   @objc private func copyImage() {
-    if !snip.copy() { report("无法复制图片") }
+    if !snip.copy() { report("Could not copy the image.") }
   }
   @objc private func saveImage() { snip.save(onFailure: report) }
   @objc func removePin() {

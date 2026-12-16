@@ -9,9 +9,9 @@ enum Output: Int, CaseIterable {
   case inline, raw
   var name: String {
     switch self {
-    case .display: return "独立公式"
-    case .inline: return "行内公式"
-    case .raw: return "LaTeX 源码"
+    case .display: return "Display Math"
+    case .inline: return "Inline Math"
+    case .raw: return "LaTeX Source"
     }
   }
   func format(_ latex: String) -> String {
@@ -34,14 +34,14 @@ struct Problem: LocalizedError {
   var errorDescription: String? { reason }
 }
 enum Formula {
-  private static let empty = Problem("未识别出公式，请放大后只框选一道公式")
+  private static let empty = Problem("No formula found. Zoom in and select one equation.")
   // The bundled Pix2Text tokenizer uses the GPT byte-to-Unicode alphabet.
   private static func decode(_ ids: ArraySlice<Int32>, in dir: URL) throws -> String {
     let data = try Data(contentsOf: dir.appendingPathComponent("tokenizer.json"))
     let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
     guard let model = json?["model"] as? [String: Any], let vocab = model["vocab"] as? [String: Int]
     else {
-      throw Problem("无法读取公式词表")
+      throw Problem("Could not load the formula vocabulary.")
     }
     var table = [UInt32: UInt8]()
     var next: UInt32 = 256
@@ -146,7 +146,7 @@ enum Formula {
       let h = props[kCGImagePropertyPixelHeight] as? Int,
       w >= 5, h >= 5, max(w, h) <= 16384, w * h <= 32_000_000,
       let original = CGImageSourceCreateImageAtIndex(src, 0, nil)
-    else { throw Problem("请框选一张清晰的公式图片") }
+    else { throw Problem("Select a clear image of one formula.") }
     let gray = CGColorSpaceCreateDeviceGray()
     guard
       let bitmap = CGContext(
@@ -228,7 +228,7 @@ enum Formula {
     var rgb = pixels + pixels + pixels
     var ids = [Int32](repeating: 0, count: 448)
     let length = recognize_tokens(model.path, &rgb, &ids, 448)
-    if length == -2 { throw Problem("公式过长，请分段框选") }
+    if length == -2 { throw Problem("Formula too long. Try capturing it in sections.") }
     guard length > 0 else { throw empty }
     return try decode(ids.prefix(Int(length)), in: model)
   }

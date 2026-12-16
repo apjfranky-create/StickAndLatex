@@ -1,30 +1,50 @@
 # StickAndLatex
 
-macOS 菜单栏截图工具，应用名为 **FormulaSnip**。按 **⌃⌘M** 框选一块屏幕，再决定是复制图片、贴在屏幕上、保存 PNG，还是识别成 LaTeX。识别离线运行，完成后保留当前应用的焦点。
+**FormulaSnip** is a macOS menu bar app for capturing windows, pinning reference images, and copying equations as LaTeX. Recognition runs locally on Apple silicon.
 
-![从求根公式截图中选择复制、贴图、保存或 LaTeX](docs/selection.png)
+Press **⌃⌘M** and move the pointer. A blue outline follows the window, pane, or card under it while the desktop stays live. Click to select the outlined area or drag to draw your own rectangle.
 
-## 使用
+![A selected quadratic formula with an icon-only toolbar for LaTeX, cancel, pin, save, and copy](docs/selection.png)
 
-1. 在鼠标所在的显示器按 **Control + Command + M**，拖动框选。拖动选区可移动，拖动蓝点可调整大小。按 Esc 或右键取消。
-2. 点击选区旁的按钮，或用键盘选择操作。
+## Choose a region
 
-| 操作 | 选区内快捷键 | 结果 |
+| Input | Action |
+| --- | --- |
+| Control–Command–M | Start a capture on the display under the pointer |
+| Tab | Switch between the whole window and the detected region |
+| ↑ / ↓ or scroll | Expand to a parent region or narrow to a smaller one |
+| Click | Select the outlined region and show the toolbar |
+| Drag | Draw a new rectangle, move the selection, or resize it using a handle |
+| Right-click | Select again, or exit if there is no selection |
+| Esc | Cancel without changing the clipboard |
+
+Window detection uses the front-to-back order of visible windows. Long dividers and borders identify panes and cards. Low-contrast or irregular layouts can be hard to detect. Drag to crop manually or enable **Detect UI Controls** in the menu bar to include controls exposed by the app under the pointer.
+
+The screenshot contains the visible pixels within the outline. If another window covers part of the target, that overlap appears in the capture.
+
+## Use the toolbar
+
+The five icons appear in this order, from left to right.
+
+| Icon | Shortcut | Action |
 | --- | --- | --- |
-| 复制 | 回车、⌘C 或双击选区 | 按屏幕像素分辨率复制图片 |
-| 贴图 | P | 置顶显示，拖动移动，双击关闭，右键复制或保存 |
-| 保存 | ⌘S | 选择文件名和位置，保存为 PNG |
-| LaTeX | L | 识别公式并复制 LaTeX 文本 |
+| Magnifier with sparkle | L | Recognize the equation and copy LaTeX |
+| Cross | Esc | Cancel |
+| Pin | P | Keep an image above other windows |
+| Arrow into a tray | ⌘S | Save a PNG |
+| Overlapping sheets | ⌘C or Return | Copy the image at screen resolution |
 
-选择「复制」或「LaTeX」后，图片或文本会写入 macOS 系统剪贴板。关闭截图窗口后，仍可在目标应用中按 **⌘V** 反复粘贴，直到剪贴板内容被替换。
+Use **⌘V** to paste in any compatible app. The result stays on the system clipboard until replaced. Double-click a selection to copy it. Drag a pin to move it, double-click to close it, or right-click to copy or save it.
 
-**公式格式**可在菜单栏的「∑ → LaTeX 格式」中设置。默认复制纯源码，例如 `x=\frac{-b\pm\sqrt{b^{2}-4ac}}{2a}`。写 Markdown 时可选独立公式（双美元符号）或行内公式（单美元符号）。**⌃⇧⌘M** 仅对本次截图使用行内格式。通过「重新复制上次公式」可换格式，无需再次识别。
+## Copy equations
 
-每次只框一个公式，尽量避开正文和编号。小字建议先放大。识别结果可能多出字体或间距命令，请核对复杂分式和上下标。
+**LaTeX Format** defaults to plain source, such as `x=\frac{-b\pm\sqrt{b^{2}-4ac}}{2a}`. Choose **Inline Math** or **Display Math** to add Markdown math delimiters. Press **⌃⇧⌘M** for a single inline capture. **Copy Last Formula As** reformats the last result without running recognition again.
 
-## 构建与安装
+Select one equation at a time and leave out equation numbers. Zoom in on small type. Check fractions, subscripts, and spacing before using the result.
 
-需要 Apple Silicon Mac、macOS 14 或更高版本、Xcode 命令行工具和 Python 3.8+。首次构建需连接 GitHub 和 Hugging Face。
+## Build and run
+
+Use an Apple silicon Mac running macOS 14 or later with Xcode Command Line Tools and Python 3.8 or later. The first build downloads ONNX Runtime and the model from GitHub and Hugging Face, verifies their SHA-256 checksums, and caches them in `.build/cache`.
 
 ```sh
 git clone https://github.com/apjfranky-create/StickAndLatex.git
@@ -34,15 +54,14 @@ cd StickAndLatex
 open .build/FormulaSnip.app
 ```
 
-构建脚本会校验 ONNX Runtime 和模型文件的 SHA-256，将依赖缓存到 `.build/cache`，并为应用做本机临时签名。无需 Python 虚拟环境、API Key、Snipaste 或 Obsidian。测试使用本地排版的[示例公式](Tests/equation.tex)，不截取桌面，也不改写剪贴板。
+The build produces a locally signed app. To keep it, quit FormulaSnip, move `.build/FormulaSnip.app` to Applications, and open it there. Select **Open at Login** in the menu bar to start it automatically. Tests use synthetic windows, a [typeset equation](Tests/equation.tex), and a private pasteboard.
 
-要长期使用，请退出运行中的 FormulaSnip，在 Finder 按 **⇧⌘G** 打开项目下的 `.build` 文件夹，把 `FormulaSnip.app` 拖到「应用程序」后打开。菜单栏的 ∑ 可设置登录时启动。重新构建或更换安装位置后，系统可能要求再次授权。
+## Permissions and privacy
 
-## 权限与数据
+- **Screen Recording** allows FormulaSnip to analyze a preview and capture the selected pixels. Allow it under **System Settings → Privacy & Security** and reopen the app if prompted. You can also use **Recognize Formula from Clipboard** with an existing image.
+- **Accessibility** is optional. **Detect UI Controls** uses read-only hit testing for control bounds and hierarchy during capture. Window and visual region detection work without it. FormulaSnip does not remap paste shortcuts.
+- **Local processing** keeps images and formulas on your Mac. Pins and the last recognized formula are held in memory until you quit. Saved files and the system clipboard are independent. If you copy something else during recognition, FormulaSnip preserves it.
 
-- **截屏**。首次使用时，按系统提示在「系统设置 → 隐私与安全性 → 屏幕与系统音频录制」中允许 FormulaSnip。应用仅在触发截图时抓取当前显示器的单帧图像。也可以用系统快捷键 ⌃⇧⌘4 复制图片，再选择「∑ → 识别剪贴板图片」。
-- **本地处理**。应用不上传图片或公式。贴图和最近一次识别结果保存在内存中，退出即清除。主动保存的文件和系统剪贴板独立保留。识别期间若复制了其他内容，应用会保留新内容。
+## Implementation
 
-## 实现与来源
-
-使用 Swift、AppKit 和 ScreenCaptureKit 完成截图、选区、工具条与贴图，使用 C++ 调用 ONNX Runtime 运行 Pix2Text MFR 1.5。初版曾调用 Snipaste 的截图命令，2.0 已改为原生实现。模型清单来自 FormulaDrop。详见[第三方说明与许可](ThirdParty/README.md)。
+Swift, AppKit, and ScreenCaptureKit handle selection and capture. A C++ bridge runs Pix2Text MFR 1.5 with ONNX Runtime. The window and region switch follows [Snipaste’s documented Tab shortcut](https://github.com/Snipaste/feedback/wiki/Key-Bindings). FormulaSnip runs independently of Snipaste and Obsidian. See [third-party credits and licenses](ThirdParty/README.md).

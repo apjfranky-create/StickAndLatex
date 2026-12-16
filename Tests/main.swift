@@ -70,15 +70,107 @@ func event(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) -> NSEvent {
     eventNumber: 0, clickCount: 1, pressure: 1)!
 }
 
+// Construct a split view with a nested card. The layout is asymmetric so a
+// top-left / bottom-left mixup or a Retina scale error cannot pass unnoticed.
+let front = SnapWindow(frame: CGRect(x: 40, y: 20, width: 560, height: 300), pid: 11)
+let back = SnapWindow(frame: screen, pid: 22)
+let sidebar = CGRect(x: 40, y: 20, width: 120, height: 300)
+let content = CGRect(x: 160, y: 20, width: 440, height: 300)
+let card = CGRect(x: 212, y: 62, width: 228, height: 112)
+let paneImage = NSImage(size: size)
+paneImage.lockFocus()
+NSColor.gray.setFill()
+screen.fill()
+NSColor.white.setFill()
+content.fill()
+NSColor.lightGray.setFill()
+sidebar.fill()
+NSColor.darkGray.setFill()
+card.fill()
+paneImage.unlockFocus()
+let paneSnapshot = paneImage.cgImage(forProposedRect: nil, context: nil, hints: nil)!
+let edges = PanelEdges(image: paneSnapshot, size: size)
+let targets = SnapTargets(windows: [front, back], edges: edges)
+let middle = CGPoint(x: 285, y: 96)
+precondition(targets.window(at: middle) == front)
+precondition(targets.window(at: CGPoint(x: 15, y: 3)) == back)
+precondition(targets.regions(at: middle) == [card, content, front.frame])
+precondition(targets.regions(at: CGPoint(x: 72, y: 159)) == [sidebar, front.frame])
+let control = CGRect(x: 240, y: 83, width: 64, height: 28)
+precondition(
+  targets.regions(at: middle, elements: [control]) == [control, card, content, front.frame])
+let external = CGRect(x: -1440, y: 120, width: 1440, height: 900)
+precondition(
+  SnapWindow.local(
+    CGRect(x: -1000, y: -40, width: 400, height: 260),
+    screen: external, desktopTop: 900) == CGRect(x: 440, y: 560, width: 400, height: 260))
+func key(_ code: UInt16) -> NSEvent {
+  NSEvent.keyEvent(
+    with: .keyDown, location: middle, modifierFlags: [], timestamp: 0,
+    windowNumber: window.windowNumber, context: nil, characters: "",
+    charactersIgnoringModifiers: "",
+    isARepeat: false, keyCode: code)!
+}
+var clickResult: Snip?
+let hover = CaptureView(
+  frame: screen, safe: safe, image: paneSnapshot, format: .raw,
+  windows: targets.windows
+) { _, snip in clickResult = snip }
+window.contentView = hover
+hover.hover(at: middle)
+precondition(hover.previewRect == front.frame)
+hover.setEdges(edges)
+precondition(hover.previewRect == card)
+hover.keyDown(with: key(48))
+precondition(hover.previewRect == front.frame)
+hover.keyDown(with: key(48))
+precondition(hover.previewRect == card)
+hover.keyDown(with: key(126))
+precondition(hover.previewRect == content)
+hover.keyDown(with: key(125))
+precondition(hover.previewRect == card)
+hover.mouseDown(with: event(.leftMouseDown, 285, 96))
+hover.mouseUp(with: event(.leftMouseUp, 286, 97))
+precondition(hover.previewRect == nil)
+hover.rightMouseDown(with: event(.rightMouseDown, 90, 108))
+precondition(hover.previewRect == sidebar)
+hover.mouseDown(with: event(.leftMouseDown, 90, 108))
+hover.mouseUp(with: event(.leftMouseUp, 90, 108))
+hover.finish(.copy)
+precondition(clickResult?.frame == sidebar)
+
+// A quick keyboard command waits for a clean frame, but Esc still cancels it.
+for cancel in [false, true] {
+  var completions: [CaptureAction] = []
+  var requested = false
+  let fast = CaptureView(frame: screen, safe: safe, format: .raw, windows: [front]) { action, _ in
+    completions.append(action)
+  }
+  window.contentView = fast
+  fast.requestFrame = { preview in requested = !preview }
+  fast.hover(at: middle)
+  fast.keyDown(with: key(37))
+  precondition(requested && completions.isEmpty)
+  if cancel { fast.finish(.cancel) }
+  fast.freeze(paneSnapshot)
+  precondition(completions == [cancel ? .cancel : .latex])
+}
+print(
+  "PASS  stacking, display origins, pane and card detection, Tab, nesting, click, retry, pending capture"
+)
+
 for action in [CaptureAction.cancel, .copy, .pin, .save, .latex] {
   var completed = 0
   var result: Snip?
-  let view = CaptureView(frame: screen, safe: safe, image: snapshot, format: .raw) { choice, snip in
+  let view = CaptureView(frame: screen, safe: safe, image: snapshot, format: .raw, windows: [front])
+  { choice, snip in
     precondition(choice == action)
     completed += 1
     result = snip
   }
   window.contentView = view
+  view.hover(at: CGPoint(x: 200, y: 248))
+  precondition(view.previewRect == front.frame)
   view.mouseDown(with: event(.leftMouseDown, 200, 248))
   view.mouseDragged(with: event(.leftMouseDragged, 440, 150))
   view.mouseUp(with: event(.leftMouseUp, 440, 150))
@@ -87,6 +179,10 @@ for action in [CaptureAction.cancel, .copy, .pin, .save, .latex] {
   let stack = toolbar.subviews.compactMap { $0 as? NSStackView }.first!
   let buttons = stack.arrangedSubviews.compactMap { $0 as? NSButton }
   precondition(!toolbar.isHidden && safe.contains(toolbar.frame) && buttons.count == 5)
+  precondition(
+    buttons.allSatisfy {
+      $0.title.isEmpty && $0.image != nil && $0.imagePosition == .imageOnly && $0.toolTip == nil
+    })
   if action == .latex {
     let preview = view.bitmapImageRepForCachingDisplay(in: screen)!
     view.cacheDisplay(in: screen, to: preview)

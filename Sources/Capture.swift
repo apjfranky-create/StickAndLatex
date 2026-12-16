@@ -27,14 +27,14 @@ struct Snip {
     dialog.canCreateDirectories = true
     let date = DateFormatter()
     date.dateFormat = "yyyy-MM-dd HH.mm.ss"
-    dialog.nameFieldStringValue = "截图 \(date.string(from: Date())).png"
+    dialog.nameFieldStringValue = "Screenshot \(date.string(from: Date())).png"
     NSApp.activate()
     dialog.begin { reply in
       guard reply == .OK, let url = dialog.url else { return }
       do {
-        guard let png else { throw Problem("无法生成 PNG") }
+        guard let png else { throw Problem("Could not create the PNG.") }
         try png.write(to: url, options: .atomic)
-      } catch { onFailure(error.localizedDescription) }
+      } catch { onFailure("Could not save the PNG. Choose a different location.") }
     }
   }
 }
@@ -43,18 +43,22 @@ final class CapturePanel: NSPanel {
   override var canBecomeKey: Bool { true }
 
   @MainActor
-  static func snapshot(_ screen: NSScreen) async throws -> CGImage {
+  static func snapshot(_ screen: NSScreen, excluding overlayID: CGWindowID) async throws -> CGImage
+  {
     guard
       let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
     else {
-      throw Problem("无法定位显示器")
+      throw Problem("Display unavailable.")
     }
     let content = try await SCShareableContent.excludingDesktopWindows(
       false, onScreenWindowsOnly: true)
     guard let display = content.displays.first(where: { $0.displayID == number.uint32Value }) else {
-      throw Problem("显示器已更改，请重新截图")
+      throw Problem("The display changed. Start a new capture.")
     }
-    let filter = SCContentFilter(display: display, excludingWindows: [])
+    guard let overlay = content.windows.first(where: { $0.windowID == overlayID }) else {
+      throw Problem("Capture overlay unavailable.")
+    }
+    let filter = SCContentFilter(display: display, excludingWindows: [overlay])
     if #available(macOS 14.2, *) { filter.includeMenuBar = true }
     let config = SCStreamConfiguration()
     config.width = Int(screen.frame.width * screen.backingScaleFactor)
@@ -63,9 +67,16 @@ final class CapturePanel: NSPanel {
     return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
   }
 
+  private var request: Task<Void, Never>?
+  private let display: NSScreen
+  private let failed: () -> Void
+
   init(
-    screen: NSScreen, image: CGImage, format: Output, done: @escaping (CaptureAction, Snip?) -> Void
+    screen: NSScreen, format: Output, useElements: Bool, failed: @escaping () -> Void,
+    done: @escaping (CaptureAction, Snip?) -> Void
   ) {
+    self.display = screen
+    self.failed = failed
     let frame = screen.frame
     super.init(
       contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
@@ -75,12 +86,62 @@ final class CapturePanel: NSPanel {
     isReleasedWhenClosed = false
     hidesOnDeactivate = false
     hasShadow = false
+    isOpaque = false
+    backgroundColor = .clear
+    animationBehavior = .none
     acceptsMouseMovedEvents = true
     setFrame(frame, display: false)
     let safe = screen.visibleFrame.offsetBy(dx: -frame.minX, dy: -frame.minY).insetBy(dx: 8, dy: 8)
-    let overlay = CaptureView(frame: frame, safe: safe, image: image, format: format, done: done)
+    let desktopTop = NSScreen.screens.first?.frame.maxY ?? screen.frame.maxY
+    let windows = SnapWindow.visible(on: frame, desktopTop: desktopTop)
+    let overlay = CaptureView(
+      frame: frame, safe: safe, format: format, windows: windows,
+      desktopTop: desktopTop, useElements: useElements, done: done)
+    overlay.requestFrame = { [weak self] preview in self?.loadFrame(preview: preview) }
     contentView = overlay
     makeFirstResponder(overlay)
+  }
+
+  func present() {
+    guard let view = contentView as? CaptureView else { return }
+    let pointer = NSEvent.mouseLocation
+    view.hover(at: CGPoint(x: pointer.x - frame.minX, y: pointer.y - frame.minY))
+    makeKeyAndOrderFront(nil)
+    loadFrame(preview: true)
+  }
+
+  // The first frame only supplies pane boundaries. Keep the desktop visible
+  // until mouse-down, then freeze the clean pixels the user actually selected.
+  private func loadFrame(preview: Bool) {
+    request?.cancel()
+    let screen = display
+    let id = CGWindowID(windowNumber)
+    request = Task { @MainActor [weak self] in
+      do {
+        let image = try await Self.snapshot(screen, excluding: id)
+        guard !Task.isCancelled else { return }
+        if preview {
+          let size = screen.frame.size
+          let edges = await Task.detached(priority: .userInitiated) {
+            PanelEdges(image: image, size: size)
+          }.value
+          guard !Task.isCancelled else { return }
+          (self?.contentView as? CaptureView)?.setEdges(edges)
+        } else {
+          (self?.contentView as? CaptureView)?.freeze(image)
+        }
+      } catch {
+        guard !Task.isCancelled, let self, self.isVisible else { return }
+        if preview && CGPreflightScreenCaptureAccess() { return }
+        (self.contentView as? CaptureView)?.finish(.cancel)
+        self.failed()
+      }
+    }
+  }
+
+  override func orderOut(_ sender: Any?) {
+    request?.cancel()
+    super.orderOut(sender)
   }
 
   override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
@@ -96,8 +157,25 @@ final class CapturePanel: NSPanel {
 final class CaptureView: NSView {
   private let screenFrame: CGRect
   private let safe: CGRect
-  private let image: CGImage
-  private let background: NSImage
+  private var image: CGImage?
+  private var background: NSImage?
+  private var targets: SnapTargets
+  private let desktopTop: CGFloat
+  private let useElements: Bool
+  private var elementTask: Task<Void, Never>?
+  private var pointer: CGPoint?
+  private var elements = [CGRect]()
+  private var candidates = [CGRect]()
+  private var level = 0
+  private var windowOnly = false
+  private var lastScroll = -1.0
+  private var press: CGPoint?
+  private var pending: CaptureAction?
+  var requestFrame: ((Bool) -> Void)?
+  var previewRect: CGRect? {
+    guard !dragging, !selection.valid, !candidates.isEmpty else { return nil }
+    return windowOnly ? candidates.last : candidates[level]
+  }
   private let toolbar = NSVisualEffectView()
   private var selection: Selection
   private var dragging = false
@@ -106,18 +184,28 @@ final class CaptureView: NSView {
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
   init(
-    frame: CGRect, safe: CGRect, image: CGImage, format: Output,
+    frame: CGRect, safe: CGRect, image: CGImage? = nil, format: Output,
+    windows: [SnapWindow] = [], desktopTop: CGFloat = 0, useElements: Bool = false,
     done: @escaping (CaptureAction, Snip?) -> Void
   ) {
     self.screenFrame = frame
     self.safe = safe
     self.image = image
-    self.background = NSImage(cgImage: image, size: frame.size)
+    self.background = image.map { NSImage(cgImage: $0, size: frame.size) }
+    self.targets = SnapTargets(windows: windows)
+    self.desktopTop = desktopTop
+    self.useElements = useElements
     self.selection = Selection(size: frame.size)
     self.done = done
     super.init(frame: CGRect(origin: .zero, size: frame.size))
     buildToolbar(format)
-    setAccessibilityLabel("拖动框选截图，按 Esc 取消")
+    setAccessibilityLabel(
+      "Click to select, press Tab to switch between window and region, drag to crop, or press Escape to cancel."
+    )
+    addTrackingArea(
+      NSTrackingArea(
+        rect: .zero, options: [.activeAlways, .mouseMoved, .inVisibleRect],
+        owner: self, userInfo: nil))
   }
 
   required init?(coder: NSCoder) { fatalError() }
@@ -127,44 +215,40 @@ final class CaptureView: NSView {
     toolbar.blendingMode = .withinWindow
     toolbar.state = .active
     toolbar.wantsLayer = true
-    toolbar.layer?.cornerRadius = 14
+    toolbar.layer?.cornerRadius = 11
     toolbar.layer?.masksToBounds = true
     toolbar.layer?.borderWidth = 0.5
     toolbar.layer?.borderColor = NSColor.separatorColor.cgColor
     let stack = NSStackView()
     stack.orientation = .horizontal
-    stack.spacing = 4
+    stack.spacing = 2
     stack.alignment = .centerY
-    func button(_ action: CaptureAction, _ name: String, _ icon: String, _ hint: String) {
-      let b = NSButton(title: name, target: self, action: #selector(choose))
+    func button(_ action: CaptureAction, _ icon: String, _ label: String, _ shortcut: String) {
+      let b = NSButton(title: "", target: self, action: #selector(choose))
       b.tag = action.rawValue
-      b.bezelStyle = .rounded
-      b.controlSize = .regular
-      b.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil)
-      b.imagePosition = name.isEmpty ? .imageOnly : .imageLeading
-      b.imageHugsTitle = true
-      b.toolTip = hint
-      b.setAccessibilityLabel(name.isEmpty ? "取消截图" : name)
-      if action == .latex {
-        b.bezelColor = .controlAccentColor
-        b.font = .systemFont(ofSize: 13, weight: .semibold)
-      } else {
-        b.bezelStyle = .accessoryBarAction
-      }
-      b.heightAnchor.constraint(greaterThanOrEqualToConstant: 28).isActive = true
-      b.widthAnchor.constraint(greaterThanOrEqualToConstant: name.isEmpty ? 30 : 62).isActive = true
+      b.bezelStyle = .accessoryBarAction
+      b.isBordered = true
+      b.showsBorderOnlyWhileMouseInside = true
+      let config = NSImage.SymbolConfiguration(pointSize: 15, weight: .medium)
+      b.image = NSImage(systemSymbolName: icon, accessibilityDescription: label)?
+        .withSymbolConfiguration(config)
+      b.imagePosition = .imageOnly
+      b.setAccessibilityLabel(label)
+      b.setAccessibilityHelp("Press \(shortcut)")
+      b.widthAnchor.constraint(equalToConstant: 32).isActive = true
+      b.heightAnchor.constraint(equalToConstant: 30).isActive = true
       stack.addArrangedSubview(b)
     }
-    button(.cancel, "", "xmark", "取消 (Esc)")
+    button(.latex, "sparkle.magnifyingglass", "Copy " + format.name, "L")
     let line = NSBox()
     line.boxType = .separator
     line.widthAnchor.constraint(equalToConstant: 1).isActive = true
     line.heightAnchor.constraint(equalToConstant: 18).isActive = true
     stack.addArrangedSubview(line)
-    button(.copy, "复制", "doc.on.doc", "复制图片 (↩ / ⌘C)")
-    button(.pin, "贴图", "pin", "贴在屏幕上 (P)")
-    button(.save, "保存", "square.and.arrow.down", "保存 PNG (⌘S)")
-    button(.latex, "LaTeX", "sum", "识别并复制\(format.name) (L)")
+    button(.cancel, "xmark", "Cancel", "Esc")
+    button(.pin, "pin", "Pin to Screen", "P")
+    button(.save, "square.and.arrow.down", "Save as PNG", "⌘S")
+    button(.copy, "doc.on.doc", "Copy Image", "⌘C")
     toolbar.addSubview(stack)
     let size = stack.fittingSize
     stack.frame = CGRect(x: 8, y: 6, width: ceil(size.width), height: ceil(size.height))
@@ -177,13 +261,89 @@ final class CaptureView: NSView {
     if let action = CaptureAction(rawValue: sender.tag) { finish(action) }
   }
 
+  func setEdges(_ edges: PanelEdges) {
+    targets.edges = edges
+    if press == nil && !selection.valid { updateCandidates() }
+  }
+
+  func freeze(_ image: CGImage) {
+    guard done != nil else { return }
+    self.image = image
+    background = NSImage(cgImage: image, size: bounds.size)
+    needsDisplay = true
+    if let pending {
+      self.pending = nil
+      finish(pending)
+    }
+  }
+
+  private func updateCandidates() {
+    guard let pointer else { return }
+    let previous = previewRect
+    candidates = targets.regions(at: pointer, elements: elements)
+    level = 0
+    if previewRect != previous { needsDisplay = true }
+  }
+
+  func hover(at point: CGPoint) {
+    guard done != nil, press == nil, !selection.valid, pending == nil else { return }
+    if let pointer, hypot(point.x - pointer.x, point.y - pointer.y) < 1 { return }
+    pointer = point
+    elementTask?.cancel()
+    elements = []
+    updateCandidates()
+    guard useElements, let target = targets.window(at: point) else { return }
+    let frame = screenFrame
+    let top = desktopTop
+    elementTask = Task { @MainActor [weak self] in
+      try? await Task.sleep(nanoseconds: 70_000_000)
+      guard !Task.isCancelled else { return }
+      let frames = await Task.detached(priority: .userInitiated) {
+        ElementFrames.at(point, window: target, screen: frame, desktopTop: top)
+      }.value
+      guard !Task.isCancelled, let self, self.press == nil, !self.selection.valid, self.level == 0
+      else { return }
+      self.elements = frames
+      self.updateCandidates()
+    }
+  }
+
+  private func changeLevel(_ step: Int) {
+    guard previewRect != nil, press == nil else { return }
+    if windowOnly { level = candidates.count - 1 }
+    windowOnly = false
+    level = max(0, min(level + step, candidates.count - 1))
+    needsDisplay = true
+  }
+
+  override func mouseMoved(with event: NSEvent) { hover(at: point(event)) }
+  override func scrollWheel(with event: NSEvent) {
+    guard previewRect != nil, event.momentumPhase.isEmpty, event.scrollingDeltaY != 0,
+      event.timestamp - lastScroll > 0.14
+    else { return }
+    lastScroll = event.timestamp
+    changeLevel(event.scrollingDeltaY > 0 ? 1 : -1)
+  }
+
   func finish(_ action: CaptureAction) {
-    guard let callback = done, action == .cancel || selection.valid else { return }
-    done = nil
-    guard action != .cancel else {
+    guard let callback = done else { return }
+    if action == .cancel {
+      elementTask?.cancel()
+      done = nil
       callback(.cancel, nil)
       return
     }
+    if let previewRect {
+      selection.set(previewRect)
+      elementTask?.cancel()
+      if image == nil { requestFrame?(false) }
+    }
+    guard selection.valid else { return }
+    guard let image else {
+      pending = action
+      return
+    }
+    done = nil
     let crop = selection.crop(pixels: CGSize(width: image.width, height: image.height))
     let frame = selection.rect.offsetBy(dx: screenFrame.minX, dy: screenFrame.minY)
     callback(action, image.cropping(to: crop).map { Snip(image: $0, frame: frame) })
@@ -192,6 +352,14 @@ final class CaptureView: NSView {
   override func keyDown(with event: NSEvent) {
     switch event.keyCode {
     case 53: finish(.cancel)
+    case 48 where !selection.valid:
+      if !event.isARepeat {
+        windowOnly.toggle()
+        level = 0
+        needsDisplay = true
+      }
+    case 126: changeLevel(1)
+    case 125: changeLevel(-1)
     case 36, 76, 8: finish(.copy)
     case 35: finish(.pin)
     case 1: finish(.save)
@@ -207,36 +375,85 @@ final class CaptureView: NSView {
     return super.performKeyEquivalent(with: event)
   }
   override func cancelOperation(_ sender: Any?) { finish(.cancel) }
-  override func rightMouseDown(with event: NSEvent) { finish(.cancel) }
+  override func rightMouseDown(with event: NSEvent) {
+    guard selection.valid, pending == nil else {
+      finish(.cancel)
+      return
+    }
+    selection = Selection(size: bounds.size)
+    toolbar.isHidden = true
+    press = nil
+    dragging = false
+    if requestFrame != nil {
+      image = nil
+      background = nil
+      requestFrame?(true)
+    }
+    pointer = nil
+    hover(at: point(event))
+    window?.invalidateCursorRects(for: self)
+    needsDisplay = true
+  }
 
   private func point(_ event: NSEvent) -> CGPoint { convert(event.locationInWindow, from: nil) }
 
   override func mouseDown(with event: NSEvent) {
-    if event.clickCount == 2, selection.rect.contains(point(event)) {
+    guard pending == nil else { return }
+    let p = point(event)
+    if event.clickCount == 2, selection.rect.contains(p) {
       finish(.copy)
       return
     }
-    dragging = true
-    toolbar.isHidden = true
-    selection.begin(point(event))
-    needsDisplay = true
+    if !selection.valid {
+      // Commit exactly the displayed candidate, even if a late AX query completes.
+      if pointer == nil || !(previewRect?.contains(p) ?? false) { hover(at: p) }
+      elementTask?.cancel()
+      if image == nil { requestFrame?(false) }
+    }
+    press = p
   }
 
   override func mouseDragged(with event: NSEvent) {
-    guard dragging else { return }
-    selection.update(point(event))
+    guard let start = press else { return }
+    let p = point(event)
+    if !dragging {
+      guard hypot(p.x - start.x, p.y - start.y) >= 3 else { return }
+      // Hover never mutates Selection. A drag inside an outlined window
+      // therefore starts a free crop rather than moving the whole window.
+      dragging = true
+      toolbar.isHidden = true
+      selection.begin(start)
+    }
+    selection.update(p)
     needsDisplay = true
   }
 
   override func mouseUp(with event: NSEvent) {
-    guard dragging else { return }
+    guard let start = press else { return }
     mouseDragged(with: event)
+    if !dragging {
+      if let previewRect {
+        selection.set(previewRect)
+      } else if !selection.rect.contains(start), selection.handle(at: start) == nil {
+        selection.set(targets.regions(at: start).first ?? .zero)
+      }
+    }
+    press = nil
     dragging = false
+    toolbar.isHidden = !selection.valid
     if selection.valid {
       toolbar.frame = selection.toolbar(toolbar.frame.size, within: safe)
-      toolbar.isHidden = false
+    } else {
+      if requestFrame != nil {
+        image = nil
+        background = nil
+        requestFrame?(true)
+      }
+      pointer = nil
+      hover(at: point(event))
     }
     window?.invalidateCursorRects(for: self)
+    needsDisplay = true
   }
 
   override func resetCursorRects() {
@@ -254,17 +471,31 @@ final class CaptureView: NSView {
   }
 
   override func draw(_ dirtyRect: NSRect) {
-    background.draw(in: bounds)
+    if let background {
+      background.draw(in: bounds)
+    } else {
+      // Nonzero alpha lets AppKit deliver clicks everywhere on a clear panel.
+      NSColor.black.withAlphaComponent(0.005).setFill()
+      bounds.fill(using: .copy)
+    }
+    guard selection.valid else {
+      if let previewRect {
+        let path = NSBezierPath(rect: previewRect.insetBy(dx: 1, dy: 1))
+        NSColor.white.withAlphaComponent(0.9).setStroke()
+        path.lineWidth = 3
+        path.stroke()
+        NSColor.systemBlue.setStroke()
+        path.lineWidth = 1.75
+        path.stroke()
+      }
+      return
+    }
     let shade = NSBezierPath(rect: bounds)
     let rect = selection.rect
     shade.windingRule = .evenOdd
-    if selection.valid { shade.appendRect(rect) }
-    NSColor.black.withAlphaComponent(0.36).setFill()
+    shade.appendRect(rect)
+    NSColor.black.withAlphaComponent(0.09).setFill()
     shade.fill()
-    guard selection.valid else {
-      badge("拖动框选   ·   Esc 取消", x: bounds.midX - 70, y: safe.maxY - 48)
-      return
-    }
     let outline = NSBezierPath(rect: rect)
     NSColor.systemBlue.setStroke()
     outline.lineWidth = 1.5
@@ -280,31 +511,5 @@ final class CaptureView: NSView {
         dot.stroke()
       }
     }
-    let label = "\(Int(rect.width.rounded())) × \(Int(rect.height.rounded())) pt"
-    let y = rect.maxY + 9
-    let below = rect.minY - 33
-    let alongside = !toolbar.isHidden && toolbar.frame.minY > rect.maxY
-    if y + 24 <= safe.maxY && !alongside {
-      badge(label, x: rect.minX, y: y)
-    } else if below >= safe.minY && (toolbar.isHidden || toolbar.frame.minY >= rect.minY) {
-      badge(label, x: rect.minX, y: below)
-    } else {
-      badge(label, x: rect.minX, y: min(rect.maxY, safe.maxY) - 31)
-    }
-  }
-
-  private func badge(_ label: String, x: CGFloat, y: CGFloat) {
-    let text = NSAttributedString(
-      string: label,
-      attributes: [
-        .foregroundColor: NSColor.white,
-        .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium),
-      ])
-    let size = text.size()
-    let left = min(max(safe.minX, x), safe.maxX - size.width - 16)
-    let box = CGRect(x: left, y: y, width: ceil(size.width) + 16, height: 24)
-    NSColor.black.withAlphaComponent(0.82).setFill()
-    NSBezierPath(roundedRect: box, xRadius: 6, yRadius: 6).fill()
-    text.draw(at: CGPoint(x: left + 8, y: y + round((24 - size.height) / 2)))
   }
 }

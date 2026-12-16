@@ -1,0 +1,27 @@
+FormulaSnip 2.1   •   Capture, Pin, and Copy LaTeX
+
+Press Control–Command–M on the display you want to capture. Move the pointer to preview a window or panel. Click the outline to select it, or drag anywhere to make a freehand rectangular selection.
+
+Before you click
+  Tab             Switch between the whole window and the region under the pointer
+  ↑ / ↓           Expand to a parent or narrow to a smaller region
+  Scroll          Move between nested regions
+  Esc             Cancel
+
+Once selected, drag inside to move the crop or drag a blue handle to resize. Right-click to select again. The toolbar icons from left to right are:
+
+  L               Copy the formula as LaTeX
+  Esc             Cancel
+  P               Pin the image above other windows
+  Command–S       Save as PNG
+  Command–C       Copy the image (also Return or double-click)
+
+Use Command–V to paste in any compatible app. Drag a pin to move it, double-click it to close, or right-click it for more options.
+
+Formulas
+Choose LaTeX Format in the menu bar for plain source, inline math, or display math. Control–Shift–Command–M uses inline math for one capture. Use Copy Last Formula As to change formats without running recognition again. Select one formula at a time and check the output, especially subscripts and fractions.
+
+Permissions
+Allow screen recording in System Settings > Privacy & Security to capture the screen. Window and panel detection works with this permission alone. Detect UI Controls is optional. It uses Accessibility to locate controls in supporting apps. You can also copy an image yourself and choose Recognize Formula from Clipboard.
+
+Images and formulas are processed on your Mac using Pix2Text MFR 1.5 and ONNX Runtime.

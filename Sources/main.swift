@@ -28,7 +28,6 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
   var last: String?
   var panel: NSPanel?
   var hideWork: DispatchWorkItem?
-  var active: Task<Void, Never>?
   var working = false
   var capture: CapturePanel?
   var pins = [PinPanel]()
@@ -46,8 +45,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     menu.delegate = self
     menu.autoenablesItems = false
     item.menu = menu
-    status("sum", "FormulaSnip · 截图、贴图和 LaTeX")
-    item.button?.setAccessibilityLabel("FormulaSnip 公式截图")
+    status("sum", "FormulaSnip · Capture, Pin, and Copy LaTeX")
+    item.button?.setAccessibilityLabel("FormulaSnip")
     var spec = EventTypeSpec(
       eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
     let ok = InstallEventHandler(
@@ -72,12 +71,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     defaults.set(login.status.rawValue, forKey: "loginStatus")
     if !keyErrors.isEmpty {
       toast(
-        keyErrors.joined(separator: "、") + "快捷键被占用，请使用菜单", symbol: "exclamationmark.triangle",
+        "A shortcut is in use. Start a capture from the menu bar.",
+        symbol: "exclamationmark.triangle",
         seconds: 5)
     }
   }
   func applicationWillTerminate(_ notification: Notification) {
-    active?.cancel()
     for key in keys { UnregisterEventHotKey(key) }
   }
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
@@ -161,15 +160,15 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     menu.addItem(.sectionHeader(title: "FormulaSnip"))
     for f in [Output.display, .inline] {
       let m = add(
-        f == .display ? "截图…" : "截图并使用行内格式…", #selector(chooseSnip),
+        f == .display ? "Capture…" : "Capture with Inline Math…", #selector(chooseSnip),
         f == .display ? "viewfinder" : "text.alignleft", keyErrors.contains(f.name) ? "" : "m")
       m.keyEquivalentModifierMask =
         f == .display ? [.control, .command] : [.control, .shift, .command]
       m.tag = f.rawValue
     }
-    _ = add("识别剪贴板图片", #selector(fromClipboard), "doc.on.clipboard")
-    add("关闭所有贴图", #selector(closePins), "pin.slash").isEnabled = !pins.isEmpty
-    let prev = menu.addItem(withTitle: "重新复制上次公式", action: nil, keyEquivalent: "")
+    _ = add("Recognize Formula from Clipboard", #selector(fromClipboard), "doc.on.clipboard")
+    add("Close All Pins", #selector(closePins), "pin.slash").isEnabled = !pins.isEmpty
+    let prev = menu.addItem(withTitle: "Copy Last Formula As", action: nil, keyEquivalent: "")
     prev.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: nil)
     prev.isEnabled = last != nil
     let copy = NSMenu()
@@ -188,19 +187,41 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
       option.tag = f.rawValue
       option.state = f == preferred ? .on : .off
     }
-    let picker = menu.addItem(withTitle: "LaTeX 格式", action: nil, keyEquivalent: "")
+    let picker = menu.addItem(withTitle: "LaTeX Format", action: nil, keyEquivalent: "")
     picker.submenu = formats
-    add(login.status == .requiresApproval ? "在系统设置中允许登录时启动…" : "登录时启动", #selector(toggleLogin))
-      .state = login.status == .enabled ? .on : .off
+    let enabled = defaults.bool(forKey: "detectControls")
+    add(
+      "Detect UI Controls" + (enabled && AXIsProcessTrusted() ? "" : "…"),
+      #selector(toggleElements), "viewfinder"
+    )
+    .state = enabled && AXIsProcessTrusted() ? .on : .off
+    add(
+      login.status == .requiresApproval ? "Allow Login Item in System Settings…" : "Open at Login",
+      #selector(toggleLogin)
+    )
+    .state = login.status == .enabled ? .on : .off
     menu.addItem(.separator())
-    _ = add("使用说明", #selector(help))
-    _ = add("退出 FormulaSnip", #selector(quit), nil, "q")
+    _ = add("FormulaSnip Help", #selector(help))
+    _ = add("Quit FormulaSnip", #selector(quit), nil, "q")
   }
   @objc func quit() { NSApp.terminate(nil) }
   @objc func setFormat(_ sender: NSMenuItem) { defaults.set(sender.tag, forKey: "format") }
   @objc func closePins() {
     pins.forEach { $0.orderOut(nil) }
     pins.removeAll()
+  }
+  @objc func toggleElements() {
+    if defaults.bool(forKey: "detectControls") && AXIsProcessTrusted() {
+      defaults.set(false, forKey: "detectControls")
+      return
+    }
+    defaults.set(true, forKey: "detectControls")
+    let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
+    if !AXIsProcessTrustedWithOptions(options as CFDictionary) {
+      toast(
+        "Allow FormulaSnip in Accessibility to detect individual controls.", symbol: "viewfinder",
+        seconds: 5)
+    }
   }
   @objc func toggleLogin() {
     do {
@@ -212,10 +233,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         try login.register()
       }
       defaults.set(login.status.rawValue, forKey: "loginStatus")
-    } catch { toast("请在系统设置的登录项中修改", symbol: "exclamationmark.triangle") }
+    } catch { toast("Check Login Items in System Settings.", symbol: "exclamationmark.triangle") }
   }
   @objc func help() {
-    if let url = Bundle.main.url(forResource: "使用说明", withExtension: "txt") {
+    if let url = Bundle.main.url(forResource: "Help", withExtension: "txt") {
       NSWorkspace.shared.open(url)
     }
   }
@@ -229,17 +250,18 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
   func copyResult(_ latex: String, _ output: Output) {
     guard output.copy(latex) else {
-      toast("写入失败，请在菜单中重新复制", symbol: "exclamationmark.triangle")
+      toast(
+        "Copy failed. Use Copy Last Formula As to try again.", symbol: "exclamationmark.triangle")
       return
     }
-    toast("已复制" + output.name + "，按 ⌘V 粘贴", symbol: "checkmark.circle.fill")
+    toast("Copied " + output.name + ". Press ⌘V to paste.", symbol: "checkmark.circle.fill")
   }
   func recognize(_ data: Data, _ output: Output) {
     let boardVersion = NSPasteboard.general.changeCount
-    status("hourglass", "正在识别公式")
+    status("hourglass", "Recognizing formula")
     working = true
     let pending = DispatchWorkItem { [weak self] in
-      self?.toast("正在识别公式…", symbol: "hourglass", seconds: 15)
+      self?.toast("Recognizing formula…", symbol: "hourglass", seconds: 15)
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: pending)
     DispatchQueue.global(qos: .userInitiated).async {
@@ -247,18 +269,21 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
       DispatchQueue.main.async {
         pending.cancel()
         self.working = false
-        self.status("sum", "FormulaSnip · 截图、贴图和 LaTeX")
+        self.status("sum", "FormulaSnip · Capture, Pin, and Copy LaTeX")
         switch result {
         case .success(let latex):
           self.last = latex
           if boardVersion != NSPasteboard.general.changeCount {
-            self.toast("剪贴板已变化，请从 ∑ 菜单重新复制公式", symbol: "doc.on.doc", seconds: 4)
+            self.toast(
+              "Clipboard changed. Use Copy Last Formula As to copy your result.",
+              symbol: "doc.on.doc", seconds: 4)
           } else {
             self.copyResult(latex, output)
           }
         case .failure(let e):
           self.toast(
-            (e as? Problem)?.reason ?? "无法识别，请重新框选公式", symbol: "exclamationmark.triangle",
+            (e as? Problem)?.reason ?? "Could not recognize the formula. Try a closer crop.",
+            symbol: "exclamationmark.triangle",
             seconds: 3.5)
         }
       }
@@ -266,13 +291,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
   @objc func fromClipboard() {
     guard !working else { return }
-    active?.cancel()
     let p = NSPasteboard.general
     guard
       let data = p.data(forType: .png) ?? p.data(forType: .tiff)
         ?? NSImage(pasteboard: p)?.tiffRepresentation
     else {
-      toast("请先复制一张公式图片", symbol: "photo")
+      toast("Copy an image of a formula first.", symbol: "photo")
       return
     }
     recognize(data, preferred)
@@ -284,32 +308,36 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
       (capture.contentView as? CaptureView)?.finish(.cancel)
       return
     }
-    active?.cancel()
     hideWork?.cancel()
     panel?.orderOut(nil)
     guard
       let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
         ?? NSScreen.main
     else { return }
-    active = Task { @MainActor [weak self] in
-      guard let self else { return }
-      do {
-        let image = try await CapturePanel.snapshot(screen)
-        try Task.checkCancellation()
-        let panel = CapturePanel(screen: screen, image: image, format: output) {
-          [weak self] action, snip in
-          self?.finishCapture(action, snip, output)
-        }
-        self.capture = panel
-        panel.makeKeyAndOrderFront(nil)
-      } catch {
-        guard !Task.isCancelled else { return }
-        let message =
-          CGPreflightScreenCaptureAccess()
-          ? "截图失败，请重新框选"
-          : "请在系统设置的「屏幕与系统音频录制」中允许 FormulaSnip，再重新打开应用"
-        self.toast(message, symbol: "exclamationmark.triangle", seconds: 6)
+    Task { @MainActor [weak self] in
+      guard let self, self.capture == nil else { return }
+      // Keep the system consent dialog reachable before presenting the overlay.
+      guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
+        self.toast(
+          "Allow Screen Recording in System Settings, then reopen FormulaSnip.",
+          symbol: "exclamationmark.triangle", seconds: 6)
+        return
       }
+      let useElements = defaults.bool(forKey: "detectControls") && AXIsProcessTrusted()
+      let panel = CapturePanel(
+        screen: screen, format: output, useElements: useElements,
+        failed: { [weak self] in
+          let message =
+            CGPreflightScreenCaptureAccess()
+            ? "Capture failed. Please try again."
+            : "Allow Screen Recording in System Settings, then reopen FormulaSnip."
+          self?.toast(message, symbol: "exclamationmark.triangle", seconds: 6)
+        }
+      ) { [weak self] action, snip in
+        self?.finishCapture(action, snip, output)
+      }
+      self.capture = panel
+      panel.present()
     }
   }
 
@@ -321,12 +349,16 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
       self?.toast(message, symbol: "exclamationmark.triangle", seconds: 4)
     }
     guard let snip else {
-      report("无法截取选区")
+      report("Could not capture this area.")
       return
     }
     switch action {
     case .copy:
-      if snip.copy() { toast("已复制图片", symbol: "checkmark.circle.fill") } else { report("无法复制图片") }
+      if snip.copy() {
+        toast("Image copied", symbol: "checkmark.circle.fill")
+      } else {
+        report("Could not copy the image.")
+      }
     case .save:
       snip.save(onFailure: report)
     case .pin:
@@ -339,7 +371,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
       pin.orderFrontRegardless()
     case .latex:
       guard let data = snip.png else {
-        report("无法读取图片")
+        report("Could not read the image.")
         return
       }
       recognize(data, output)

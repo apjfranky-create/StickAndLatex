@@ -34,6 +34,11 @@ struct Selection {
 
   init(size: CGSize) { bounds = CGRect(origin: .zero, size: size) }
 
+  mutating func set(_ region: CGRect) {
+    rect = region.intersection(bounds)
+    if !valid { rect = .zero }
+  }
+
   func handle(at point: CGPoint) -> Grip? {
     guard valid else { return nil }
     func distance(_ g: Grip) -> CGFloat {

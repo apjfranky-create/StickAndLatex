@@ -16,7 +16,7 @@ tar -xzf .build/cache/onnxruntime-osx-arm64-1.32.0.tgz --strip-components 1 -C "
 (cd .build && xcrun swift ../Sources/Icon.swift)
 iconutil -c icns .build/AppIcon.iconset -o "$res/AppIcon.icns"
 cp Sources/Info.plist "$contents/"
-cp Sources/使用说明.txt ThirdParty/*-LICENSE.txt "$ort/ThirdPartyNotices.txt" "$res/"
+cp Sources/Help.txt ThirdParty/*-LICENSE.txt "$ort/ThirdPartyNotices.txt" "$res/"
 cp "$ort/LICENSE" "$res/ONNX-LICENSE.txt"
 cp .build/cache/model/{encoder_model.onnx,decoder_model.onnx,tokenizer.json} "$res/model/"
 cp "$ort/lib/libonnxruntime.dylib" "$contents/Frameworks/libonnxruntime.1.dylib"

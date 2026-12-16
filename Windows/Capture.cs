@@ -115,7 +115,7 @@ internal sealed class Capture : Form
     }
 
     private int HandleAt(Point p) => doc.Bounds.IsEmpty ? -1 :
-        Array.FindIndex(Grips(doc.Bounds), q => Math.Abs(p.X-q.X) <= 6*ScaleFactor && Math.Abs(p.Y-q.Y) <= 6*ScaleFactor);
+        Array.FindIndex(Grips(doc.Bounds), q => Math.Abs(p.X - q.X) <= 6 * ScaleFactor && Math.Abs(p.Y - q.Y) <= 6 * ScaleFactor);
 
     private static Point Limit(Point p, Rectangle r) =>
         new(Math.Clamp(p.X, r.Left, r.Right), Math.Clamp(p.Y, r.Top, r.Bottom));
@@ -130,11 +130,11 @@ internal sealed class Capture : Form
             int t = grip is 0 or 1 or 2 ? Math.Min(p.Y, r.Bottom - 3) : r.Top;
             int right = grip is 2 or 3 or 4 ? Math.Max(p.X, r.Left + 3) : r.Right;
             int bottom = grip is 4 or 5 or 6 ? Math.Max(p.Y, r.Top + 3) : r.Bottom;
-            return Rectangle.FromLTRB(l,t,right,bottom);
+            return Rectangle.FromLTRB(l, t, right, bottom);
         }
         if (r.Contains(down))
-            return new Rectangle(Math.Clamp(r.X+p.X-down.X,0,Width-r.Width), Math.Clamp(r.Y+p.Y-down.Y,0,Height-r.Height), r.Width,r.Height);
-        return Mark.Between(down,p);
+            return new Rectangle(Math.Clamp(r.X + p.X - down.X, 0, Width - r.Width), Math.Clamp(r.Y + p.Y - down.Y, 0, Height - r.Height), r.Width, r.Height);
+        return Mark.Between(down, p);
     }
 
     protected override void OnMouseWheel(MouseEventArgs e) => Nest(Math.Sign(e.Delta));
@@ -212,7 +212,7 @@ internal sealed class Capture : Form
                 }
                 else draft.End = p;
             }
-            else if (moving || Math.Abs(pointer.X-down.X)+Math.Abs(pointer.Y-down.Y) >= 3)
+            else if (moving || Math.Abs(pointer.X - down.X) + Math.Abs(pointer.Y - down.Y) >= 3)
             {
                 moving = true;
                 dragBounds = Drag(pointer);
@@ -225,8 +225,10 @@ internal sealed class Capture : Form
             var hit = bar.Hit(pointer);
             Cursor = hit.Tool != Tool.None || hit.Style >= 0 ? Cursors.Hand : HandleAt(pointer) switch
             {
-                0 or 4 => Cursors.SizeNWSE, 2 or 6 => Cursors.SizeNESW,
-                1 or 5 => Cursors.SizeNS, 3 or 7 => Cursors.SizeWE,
+                0 or 4 => Cursors.SizeNWSE,
+                2 or 6 => Cursors.SizeNESW,
+                1 or 5 => Cursors.SizeNS,
+                3 or 7 => Cursors.SizeWE,
                 _ => bar.Active == Tool.Text ? Cursors.IBeam :
                     doc.Bounds.Contains(pointer) && bar.Active == Tool.None ? Cursors.SizeAll : Cursors.Cross
             };
@@ -262,9 +264,14 @@ internal sealed class Capture : Form
         int y = Math.Max(crop.Top, Math.Min(p.Y, crop.Bottom - (int)(35 * ScaleFactor)));
         editor = new TextBox
         {
-            Location = new Point(x,y), Width = crop.Right-x, Height = Math.Min(75, crop.Bottom-y),
-            Multiline = true, AcceptsReturn = true, BorderStyle = BorderStyle.FixedSingle,
-            Font = NewMark(p).LabelFont(), ForeColor = Toolbar.Colors[bar.ColorIndex],
+            Location = new Point(x, y),
+            Width = crop.Right - x,
+            Height = Math.Min(75, crop.Bottom - y),
+            Multiline = true,
+            AcceptsReturn = true,
+            BorderStyle = BorderStyle.FixedSingle,
+            Font = NewMark(p).LabelFont(),
+            ForeColor = Toolbar.Colors[bar.ColorIndex],
             BackColor = bar.ColorIndex == 5 ? Color.DimGray : Color.White
         };
         Controls.Add(editor);
@@ -311,9 +318,16 @@ internal sealed class Capture : Form
         }
         var tool = key switch
         {
-            Keys.R => Tool.Crop, Keys.B => Tool.Box, Keys.O => Tool.Oval, Keys.A => Tool.Arrow,
-            Keys.D => Tool.Pen, Keys.H => Tool.Highlight, Keys.M => Tool.Mosaic,
-            Keys.T => Tool.Text, Keys.E => Tool.Erase, Keys.Control | Keys.Z => Tool.Undo,
+            Keys.R => Tool.Crop,
+            Keys.B => Tool.Box,
+            Keys.O => Tool.Oval,
+            Keys.A => Tool.Arrow,
+            Keys.D => Tool.Pen,
+            Keys.H => Tool.Highlight,
+            Keys.M => Tool.Mosaic,
+            Keys.T => Tool.Text,
+            Keys.E => Tool.Erase,
+            Keys.Control | Keys.Z => Tool.Undo,
             Keys.Control | Keys.Y or Keys.Control | Keys.Shift | Keys.Z => Tool.Redo,
             _ => Tool.None
         };
@@ -336,7 +350,7 @@ internal sealed class Capture : Form
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.DrawImageUnscaled(image, 0, 0);
+        g.DrawImage(image, ClientRectangle, new Rectangle(Point.Empty, image.Size), GraphicsUnit.Pixel);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var rect = Selection.IsEmpty ? Preview : Selection;
         bool selected = !Selection.IsEmpty;
@@ -364,22 +378,22 @@ internal sealed class Capture : Form
             if (selected && !moving)
                 foreach (var p in Grips(rect))
                 {
-                    g.FillEllipse(Brushes.White, p.X - 5*s, p.Y - 5*s, 10*s, 10*s);
-                    g.FillEllipse(fill, p.X - 3.5f*s, p.Y - 3.5f*s, 7*s, 7*s);
+                    g.FillEllipse(Brushes.White, p.X - 5 * s, p.Y - 5 * s, 10 * s, 10 * s);
+                    g.FillEllipse(fill, p.X - 3.5f * s, p.Y - 3.5f * s, 7 * s, 7 * s);
                 }
         }
         if (draft is { Tool: Tool.Crop, Valid: true }) rect = draft.Rect;
         string size = rect.IsEmpty ? "Drag to select" : $"{rect.Width} × {rect.Height} px";
-        using var font = new Font("Segoe UI", 12.5f*s, FontStyle.Bold, GraphicsUnit.Pixel);
-        int w = TextRenderer.MeasureText(size, font).Width + (int)(16*s), h = (int)(25*s);
+        using var font = new Font("Segoe UI", 12.5f * s, FontStyle.Bold, GraphicsUnit.Pixel);
+        int w = TextRenderer.MeasureText(size, font).Width + (int)(16 * s), h = (int)(25 * s);
         int x = Math.Clamp(rect.Left, safe.Left, safe.Right - w);
-        int y = rect.Top - h - (int)(7*s);
+        int y = rect.Top - h - (int)(7 * s);
         if (rect.IsEmpty) y = safe.Top;
-        else if (y < safe.Top) y = Math.Max(safe.Top, rect.Top + (int)(9*s));
-        if (!moving && bar.Area.IntersectsWith(new Rectangle(x,y,w,h))) y = Math.Max(safe.Top, bar.Area.Top - h - 6);
-        var label = new Rectangle(x,y,w,h);
+        else if (y < safe.Top) y = Math.Max(safe.Top, rect.Top + (int)(9 * s));
+        if (!moving && bar.Area.IntersectsWith(new Rectangle(x, y, w, h))) y = Math.Max(safe.Top, bar.Area.Top - h - 6);
+        var label = new Rectangle(x, y, w, h);
         using var dark = new SolidBrush(Toolbar.Ink);
-        Toolbar.Round(g, dark, label, 6*s);
+        Toolbar.Round(g, dark, label, 6 * s);
         TextRenderer.DrawText(g, size, font, label, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         if (!moving && selected) bar.Draw(g, pointer, doc);
     }

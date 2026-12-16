@@ -77,8 +77,10 @@ internal sealed class Tray : ApplicationContext
         Enum.TryParse(settings?.GetValue("Format") as string, out format);
         icon = new NotifyIcon
         {
-            Text = "FormulaSnip — F1 to capture", Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath),
-            ContextMenuStrip = menu, Visible = true
+            Text = "FormulaSnip — F1 to capture",
+            Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath),
+            ContextMenuStrip = menu,
+            Visible = true
         };
         hotkeys = new KeysWindow(Start);
         icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) Start(false); };

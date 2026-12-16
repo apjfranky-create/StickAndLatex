@@ -29,11 +29,13 @@ jobs:
         if: always()
         with:
           name: windows-test-results
+          include-hidden-files: true
           path: .build/windows-checks.*
           if-no-files-found: ignore
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: windows-x64
+          include-hidden-files: true
           path: .build/FormulaSnip-*-Windows-x64.zip
           compression-level: 0
           if-no-files-found: error

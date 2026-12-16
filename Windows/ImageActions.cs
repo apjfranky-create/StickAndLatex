@@ -32,7 +32,9 @@ internal static class ImageActions
         using var dialog = new SaveFileDialog
         {
             FileName = $"FormulaSnip {DateTime.Now:yyyy-MM-dd HH.mm.ss}.png",
-            Filter = "PNG files|*.png", AddExtension = true, DefaultExt = "png"
+            Filter = "PNG files|*.png",
+            AddExtension = true,
+            DefaultExt = "png"
         };
         if (dialog.ShowDialog() == DialogResult.OK) image.Save(dialog.FileName, ImageFormat.Png);
     }

@@ -99,7 +99,7 @@ internal sealed class Toolbar
                 float d = style < 6 ? 12 : 4 + 4 * (style - 6);
                 using var swatch = new SolidBrush(style < 6 ? Colors[style] : ink);
                 if (style == 9) g.FillRectangle(Brushes.Black, -8, -5, 16, 10);
-                else { g.FillEllipse(swatch, -d/2, -d/2, d, d); g.DrawEllipse(Pens.Silver, -d/2, -d/2, d, d); }
+                else { g.FillEllipse(swatch, -d / 2, -d / 2, d, d); g.DrawEllipse(Pens.Silver, -d / 2, -d / 2, d, d); }
             }
             else Icon(g, pen, fill, tool);
             g.Restore(state);
@@ -112,40 +112,41 @@ internal sealed class Toolbar
         switch (tool)
         {
             case Tool.Crop:
-                Line(new(-5,-8),new(-5,5),new(8,5)); Line(new(-8,-5),new(5,-5),new(5,8)); break;
-            case Tool.Box: g.DrawRectangle(pen,-7,-5,14,10); break;
-            case Tool.Oval: g.DrawEllipse(pen,-7,-7,14,14); break;
-            case Tool.Arrow: Line(new(-6,6),new(6,-6),new(6,1)); Line(new(6,-6),new(-1,-6)); break;
-            case Tool.Pen: g.FillPolygon(fill,new Point[] {new(-7,7),new(-6,3),new(4,-7),new(7,-4),new(-3,6)}); break;
+                Line(new(-5, -8), new(-5, 5), new(8, 5)); Line(new(-8, -5), new(5, -5), new(5, 8)); break;
+            case Tool.Box: g.DrawRectangle(pen, -7, -5, 14, 10); break;
+            case Tool.Oval: g.DrawEllipse(pen, -7, -7, 14, 14); break;
+            case Tool.Arrow: Line(new(-6, 6), new(6, -6), new(6, 1)); Line(new(6, -6), new(-1, -6)); break;
+            case Tool.Pen: g.FillPolygon(fill, new Point[] { new(-7, 7), new(-6, 3), new(4, -7), new(7, -4), new(-3, 6) }); break;
             case Tool.Highlight:
-                Line(new(-6,4),new(-4,0),new(3,-7),new(7,-3),new(0,4),new(-6,4));
-                Line(new(-7,7),new(6,7)); break;
+                Line(new(-6, 4), new(-4, 0), new(3, -7), new(7, -3), new(0, 4), new(-6, 4));
+                Line(new(-7, 7), new(6, 7)); break;
             case Tool.Mosaic:
-                for (int i=0; i<16; i++) if ((i + i/4)%2 == 0) g.FillRectangle(fill,-8+i%4*4,-8+i/4*4,4,4);
-                g.DrawRectangle(pen,-8,-8,16,16); break;
+                for (int i = 0; i < 16; i++) if ((i + i / 4) % 2 == 0) g.FillRectangle(fill, -8 + i % 4 * 4, -8 + i / 4 * 4, 4, 4);
+                g.DrawRectangle(pen, -8, -8, 16, 16); break;
             case Tool.Text:
-                Line(new(-7,-6),new(7,-6),new(7,4),new(0,4),new(-4,8),new(-4,4),new(-7,4),new(-7,-6));
-                Line(new(-4,-2),new(4,-2)); Line(new(-4,1),new(2,1)); break;
+                Line(new(-7, -6), new(7, -6), new(7, 4), new(0, 4), new(-4, 8), new(-4, 4), new(-7, 4), new(-7, -6));
+                Line(new(-4, -2), new(4, -2)); Line(new(-4, 1), new(2, 1)); break;
             case Tool.Erase:
-                Line(new(-7,2),new(2,-7),new(7,-2),new(-2,7),new(-7,2));
-                Line(new(-3,-2),new(2,3)); Line(new(-2,7),new(7,7)); break;
-            case Tool.Undo: case Tool.Redo:
-                if (tool == Tool.Redo) g.ScaleTransform(-1,1);
-                Line(new(-3,-7),new(-7,-3),new(-3,1)); Line(new(-7,-3),new(2,-3));
-                g.DrawArc(pen,-3,-3,10,9,-90,180); Line(new(2,6),new(-2,6)); break;
+                Line(new(-7, 2), new(2, -7), new(7, -2), new(-2, 7), new(-7, 2));
+                Line(new(-3, -2), new(2, 3)); Line(new(-2, 7), new(7, 7)); break;
+            case Tool.Undo:
+            case Tool.Redo:
+                if (tool == Tool.Redo) g.ScaleTransform(-1, 1);
+                Line(new(-3, -7), new(-7, -3), new(-3, 1)); Line(new(-7, -3), new(2, -3));
+                g.DrawArc(pen, -3, -3, 10, 9, -90, 180); Line(new(2, 6), new(-2, 6)); break;
             case Tool.Formula:
-                g.DrawEllipse(pen,-8,-8,12,12); Line(new(3,3),new(8,8));
-                Line(new(-2,-5),new(-2,1)); Line(new(-5,-2),new(1,-2)); break;
-            case Tool.Cancel: Line(new(-6,-6),new(6,6)); Line(new(-6,6),new(6,-6)); break;
+                g.DrawEllipse(pen, -8, -8, 12, 12); Line(new(3, 3), new(8, 8));
+                Line(new(-2, -5), new(-2, 1)); Line(new(-5, -2), new(1, -2)); break;
+            case Tool.Cancel: Line(new(-6, -6), new(6, 6)); Line(new(-6, 6), new(6, -6)); break;
             case Tool.Pin:
                 g.RotateTransform(42);
-                g.FillPolygon(fill,new Point[] {new(-5,-8),new(5,-8),new(3,-6),new(3,-1),new(6,2),new(-6,2),new(-3,-1),new(-3,-6)});
-                Line(new(0,2),new(0,9)); break;
+                g.FillPolygon(fill, new Point[] { new(-5, -8), new(5, -8), new(3, -6), new(3, -1), new(6, 2), new(-6, 2), new(-3, -1), new(-3, -6) });
+                Line(new(0, 2), new(0, 9)); break;
             case Tool.Save:
-                Line(new(-7,0),new(-7,7),new(7,7),new(7,0)); Line(new(0,-8),new(0,3));
-                Line(new(-4,-1),new(0,3),new(4,-1)); break;
+                Line(new(-7, 0), new(-7, 7), new(7, 7), new(7, 0)); Line(new(0, -8), new(0, 3));
+                Line(new(-4, -1), new(0, 3), new(4, -1)); break;
             case Tool.Copy:
-                Line(new(-3,-4),new(-3,-8),new(7,-8),new(7,4),new(3,4)); g.DrawRectangle(pen,-7,-4,10,12); break;
+                Line(new(-3, -4), new(-3, -8), new(7, -8), new(7, 4), new(3, 4)); g.DrawRectangle(pen, -7, -4, 10, 12); break;
         }
     }
 }

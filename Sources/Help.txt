@@ -1,4 +1,4 @@
-FormulaSnip 2.3   •   Capture, Annotate, Pin, and Copy LaTeX
+FormulaSnip 2.4   •   Capture, Annotate, Pin, and Copy LaTeX
 
 Press F1 on the display you want to capture. If the key adjusts brightness, press Fn–F1. A blue crosshair and a badge show the output size in pixels. Click the outlined window, panel, card, or isolated equation. Drag anywhere for a custom rectangle.
 

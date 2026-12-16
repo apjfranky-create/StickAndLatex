@@ -1,5 +1,6 @@
 """Fetch the pinned runtime and model, validating cached and new files alike."""
 
+import argparse
 import hashlib
 import json
 import subprocess
@@ -39,9 +40,12 @@ def fetch(job):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--model-only", action="store_true", help="Skip the macOS runtime")
+    args = parser.parse_args()
     manifest = json.loads((ROOT / "model-manifest.json").read_text())
     url = f"https://huggingface.co/{manifest['repository']}/resolve/{manifest['revision']}"
-    jobs = [(CACHE / RUNTIME,
+    jobs = [] if args.model_only else [(CACHE / RUNTIME,
              f"https://github.com/microsoft/onnxruntime/releases/download/v{VERSION}/{RUNTIME}",
              RUNTIME_SHA)]
     for name, expected in manifest["sha256"].items():
@@ -50,7 +54,7 @@ def main():
         jobs.append((CACHE / "model" / name, f"{url}/{name}", expected))
     with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(fetch, jobs))
-    print(f"Verified ONNX Runtime and {len(jobs) - 1} model files.")
+    print(f"Verified {len(jobs)} pinned downloads.")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,35 @@
+FormulaSnip 2.4 for Windows
+
+Launch FormulaSnip.exe and look in the notification area, including hidden icons.
+Press F1 to capture the monitor under the pointer. Ctrl+Shift+M uses inline math
+for one capture. If a shortcut is occupied, use the tray menu.
+
+Move over an equation, pane or window. Tab switches to the whole window.
+Scroll or use Up and Down for nested regions. Click to accept or drag a rectangle.
+Drag blue handles to resize. Arrow keys move one pixel, Shift+Arrow resizes.
+Right-click to leave a tool, select again or cancel. Escape exits capture.
+
+R       Crop again inside the selection
+B / O   Rectangle or ellipse
+A       Arrow
+D / H   Pen or highlighter
+M       Mosaic. Select a dot for the block size or the solid square for a black cover.
+T       Click to type. Enter confirms the text and Escape discards the draft.
+E       Erase a whole mark
+Ctrl+Z  Undo an edit or crop
+Ctrl+Y  Redo
+
+Select a tool again to turn it off. The blue magnifier copies the formula as LaTeX.
+Ink, shapes, and typed notes are ignored during recognition. Covers remain visible.
+Select a single equation and check the result, particularly subscripts and fractions.
+
+L             Copy LaTeX
+Ctrl+C/Enter  Copy the edited image
+P             Pin the edited image above other windows
+Ctrl+S        Save the edited image as PNG
+Esc           Cancel
+
+Press Ctrl+V in your destination app to paste. Drag pins to move them, double-click
+to close, or right-click to copy or save. Right-click the FormulaSnip tray icon to
+choose the LaTeX format, pin or recognize a clipboard image, change login behavior,
+copy the last formula again, or quit. Recognition runs locally on your PC.

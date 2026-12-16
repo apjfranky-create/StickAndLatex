@@ -17,3 +17,6 @@ ort/
 .env.*
 *.p12
 *.pem
+Windows/bin/
+Windows/obj/
+Windows/.vs/

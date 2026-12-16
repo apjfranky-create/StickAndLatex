@@ -14,14 +14,10 @@ func invokeHotKey(
     GetEventParameter(
       event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
       MemoryLayout<EventHotKeyID>.size, nil, &key) == noErr,
-    key.signature == signature
+    key.signature == signature, let format = Output(rawValue: Int(key.id))
   else { return OSStatus(eventNotHandledErr) }
   let app = Unmanaged<Controller>.fromOpaque(data).takeUnretainedValue()
-  if key.id == PasteShortcut.hotKeyID {
-    app.pasteShortcut.paste()
-  } else if let format = Output(rawValue: Int(key.id)) {
-    app.snip(format == .inline ? .inline : app.preferred)
-  }
+  app.snip(format == .inline ? .inline : app.preferred)
   return noErr
 }
 
@@ -36,7 +32,6 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
   var working = false
   var capture: CapturePanel?
   var pins = [PinPanel]()
-  let pasteShortcut = PasteShortcut()
   var preferred: Output { Output(rawValue: defaults.integer(forKey: "format")) ?? .raw }
   var keyErrors = [String]()
   let login = SMAppService.mainApp
@@ -83,7 +78,6 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
   func applicationWillTerminate(_ notification: Notification) {
     active?.cancel()
-    pasteShortcut.stop()
     for key in keys { UnregisterEventHotKey(key) }
   }
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
@@ -196,9 +190,6 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     let picker = menu.addItem(withTitle: "LaTeX 格式", action: nil, keyEquivalent: "")
     picker.submenu = formats
-    let granted = CGPreflightPostEventAccess()
-    add(granted ? "用 ⌃V 粘贴新公式" : "允许用 ⌃V 粘贴公式…", #selector(togglePaste)).state =
-      granted && pasteShortcut.enabled ? .on : .off
     add(login.status == .requiresApproval ? "在系统设置中允许登录时启动…" : "登录时启动", #selector(toggleLogin))
       .state = login.status == .enabled ? .on : .off
     menu.addItem(.separator())
@@ -210,16 +201,6 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
   @objc func closePins() {
     pins.forEach { $0.orderOut(nil) }
     pins.removeAll()
-  }
-  @objc func togglePaste() {
-    if !CGPreflightPostEventAccess() {
-      pasteShortcut.enabled = true
-      if !CGRequestPostEventAccess() {
-        toast("请在系统设置的「辅助功能」中允许 FormulaSnip，然后重新复制公式", symbol: "keyboard", seconds: 6)
-      }
-    } else {
-      pasteShortcut.enabled.toggle()
-    }
   }
   @objc func toggleLogin() {
     do {
@@ -247,14 +228,11 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { self.snip(output) }
   }
   func copyResult(_ latex: String, _ output: Output) {
-    let board = NSPasteboard.general
-    board.clearContents()
-    guard board.setString(output.format(latex), forType: .string) else {
+    guard output.copy(latex) else {
       toast("写入失败，请在菜单中重新复制", symbol: "exclamationmark.triangle")
       return
     }
-    let shortcut = pasteShortcut.arm() ? "⌃V 或 ⌘V" : "⌘V"
-    toast("已复制" + output.name + "，按 " + shortcut + " 粘贴", symbol: "checkmark.circle.fill")
+    toast("已复制" + output.name + "，按 ⌘V 粘贴", symbol: "checkmark.circle.fill")
   }
   func recognize(_ data: Data, _ output: Output) {
     let boardVersion = NSPasteboard.general.changeCount
@@ -307,7 +285,6 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
       return
     }
     active?.cancel()
-    pasteShortcut.stop()
     hideWork?.cancel()
     panel?.orderOut(nil)
     guard

@@ -1,4 +1,5 @@
 import Accelerate
+import AppKit
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -19,6 +20,11 @@ enum Output: Int, CaseIterable {
     case .inline: return "$" + latex.replacingOccurrences(of: "\n", with: " ") + "$"
     case .raw: return latex
     }
+  }
+
+  func copy(_ latex: String, to board: NSPasteboard = .general) -> Bool {
+    board.clearContents()
+    return board.setString(format(latex), forType: .string)
   }
 }
 

@@ -36,7 +36,21 @@ precondition(Output.inline.format("a\nb") == "$a b$")
 precondition(Output.display.format("x") == "$$\nx\n$$")
 print("PASS  selection, Retina crop, handles, bounds, toolbar, output formats")
 
-// Exercise the same overlay and OCR with a synthetic page. No screen or clipboard access.
+// Use a private pasteboard so the user's clipboard stays untouched.
+let board = NSPasteboard.withUniqueName()
+for output in Output.allCases {
+  let latex = #"x=\frac{a}{b}"#
+  precondition(output.copy(latex, to: board))
+  let version = board.changeCount
+  for _ in 0..<2 {
+    precondition(board.string(forType: .string) == output.format(latex))
+    precondition(board.changeCount == version)
+  }
+}
+board.releaseGlobally()
+print("PASS  repeated pasteboard reads in all three formats")
+
+// Exercise the same overlay and OCR with a synthetic page.
 let app = NSApplication.shared
 app.setActivationPolicy(.prohibited)
 let page = NSImage(size: size)
